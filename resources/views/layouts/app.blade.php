@@ -83,6 +83,9 @@
     </script>
 </head>
 <body data-page-loading="true" class="bg-[#fafafa] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100 min-h-screen antialiased flex flex-col font-sans selection:bg-zinc-950 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 transition-colors duration-150">
+    <!-- Server Down Notification Banner (Full Width) -->
+    <x-global.server-down-alert />
+
     <x-global.confirmation-modal />
     <x-global.toast />
 

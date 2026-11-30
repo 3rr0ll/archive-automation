@@ -90,7 +90,8 @@
     </div>
 
     <!-- Desktop Fixed Sidebar -->
-    <div class="hidden md:fixed md:inset-y-0 md:z-40 md:flex md:w-64 md:flex-col border-r border-zinc-200 dark:border-zinc-800 bg-[#fafafa] dark:bg-[#121214] transition-all duration-200"
+    <div class="hidden md:fixed md:bottom-0 md:z-40 md:flex md:w-64 md:flex-col border-r border-zinc-200 dark:border-zinc-800 bg-[#fafafa] dark:bg-[#121214] transition-all duration-200"
+         style="top: var(--server-alert-height, 0px);"
          :class="{ 'sidebar-collapsed-nav': $store.sidebar?.collapsed }">
         <!-- Brand Header -->
         <div class="flex items-center h-14 border-b border-zinc-200 dark:border-zinc-800 shrink-0 transition-all duration-200"

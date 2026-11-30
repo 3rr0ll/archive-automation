@@ -49,6 +49,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // DNS & Direct IP Prober API
     Route::post('/probe', [ProbeController::class, 'probe']);
     Route::post('/probe/single', [ProbeController::class, 'single']);
+    Route::post('/probe/nameserver', [ProbeController::class, 'nameserver']);
+    Route::post('/probe/http-status', [ProbeController::class, 'httpStatus']);
+    Route::get('/servers/health-alerts', [ProbeController::class, 'serverHealthAlerts']);
+    Route::post('/servers/health-alerts/check', [ProbeController::class, 'runServerHealthCheck']);
 
     // Deployments API (Authenticated Users)
     Route::post('/deployment-uploads/chunks', [ChunkedArchiveUploadController::class, 'store']);

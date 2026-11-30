@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\Prober\DnsProbeService;
+use App\Services\Prober\HttpStatusProbeService;
+use App\Services\Prober\NameserverProbeService;
+use App\Services\Prober\ServerHealthCheckService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -13,7 +16,10 @@ use Illuminate\Support\Facades\Validator;
 class ProbeController extends Controller
 {
     public function __construct(
-        protected DnsProbeService $dnsProbeService
+        protected DnsProbeService $dnsProbeService,
+        protected NameserverProbeService $nameserverProbeService,
+        protected HttpStatusProbeService $httpStatusProbeService,
+        protected ServerHealthCheckService $serverHealthCheckService
     ) {}
 
     /**
@@ -105,6 +111,90 @@ class ProbeController extends Controller
         $response = $this->dnsProbeService->probeSingle($domain, $ip, $protocol, $timeout);
 
         return response()->json($response, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * POST /api/probe/nameserver
+     * Check if a domain's NS records match any configured nameserver pair in EnvironmentVariable.
+     */
+    public function nameserver(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'domain' => ['required', 'string', 'max:253'],
+            'strict' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation error',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+        $domain = (string) $validated['domain'];
+        $strict = (bool) ($validated['strict'] ?? false);
+
+        $response = $this->nameserverProbeService->probe($domain, null, $strict);
+
+        return response()->json($response, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * POST /api/probe/http-status
+     * Check HTTP/HTTPS status codes for a domain.
+     */
+    public function httpStatus(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'domain' => ['required', 'string', 'max:253'],
+            'timeout' => ['sometimes', 'integer', 'min:1', 'max:60'],
+            'follow_redirects' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation error',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+        $domain = (string) $validated['domain'];
+        $timeout = (int) ($validated['timeout'] ?? 10);
+        $followRedirects = (bool) ($validated['follow_redirects'] ?? false);
+
+        $response = $this->httpStatusProbeService->probe($domain, $timeout, $followRedirects);
+
+        return response()->json($response, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * GET /api/servers/health-alerts
+     * Return the latest cached server health check results and any down servers (521/522/523).
+     */
+    public function serverHealthAlerts(): JsonResponse
+    {
+        return response()->json(
+            $this->serverHealthCheckService->getLatestResults(),
+            200,
+            [],
+            JSON_INVALID_UTF8_SUBSTITUTE
+        );
+    }
+
+    /**
+     * POST /api/servers/health-alerts/check
+     * Trigger an immediate server health check across all monitored servers.
+     */
+    public function runServerHealthCheck(): JsonResponse
+    {
+        return response()->json(
+            $this->serverHealthCheckService->checkAllServers(),
+            200,
+            [],
+            JSON_INVALID_UTF8_SUBSTITUTE
+        );
     }
 
     /**

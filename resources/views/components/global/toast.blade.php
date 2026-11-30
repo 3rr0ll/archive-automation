@@ -1,55 +1,20 @@
-<div x-data="{
-    toasts: [],
-    
-    init() {
-        window.toast = {
-            show: (message, type = 'success', duration = 3000) => this.add(message, type, duration),
-            success: (message, duration = 3000) => this.add(message, 'success', duration),
-            error: (message, duration = 4000) => this.add(message, 'error', duration),
-            info: (message, duration = 3000) => this.add(message, 'info', duration),
-            warning: (message, duration = 3500) => this.add(message, 'warning', duration),
-        };
-
-        window.addEventListener('toast', (e) => {
-            const detail = e.detail || {};
-            this.add(
-                detail.message || (typeof detail === 'string' ? detail : ''),
-                detail.type || 'success',
-                detail.duration || 3000
-            );
-        });
-
-        @if (session('success'))
-            this.add(@js(session('success')), 'success', 4000);
-        @endif
-        @if (session('error'))
-            this.add(@js(session('error')), 'error', 5000);
-        @endif
-        @if (session('warning'))
-            this.add(@js(session('warning')), 'warning', 4000);
-        @endif
-        @if (session('info'))
-            this.add(@js(session('info')), 'info', 3000);
-        @endif
-    },
-
-    add(message, type = 'success', duration = 3000) {
-        if (!message) return;
-        const id = Date.now() + Math.random().toString(36).substring(2, 9);
-        const toast = { id, message, type };
-        this.toasts.push(toast);
-
-        if (duration > 0) {
-            setTimeout(() => {
-                this.remove(id);
-            }, duration);
-        }
-    },
-
-    remove(id) {
-        this.toasts = this.toasts.filter(t => t.id !== id);
+@php
+    $initialToasts = [];
+    if (session('success')) {
+        $initialToasts[] = ['message' => session('success'), 'type' => 'success', 'duration' => 4000];
     }
-}"
+    if (session('error')) {
+        $initialToasts[] = ['message' => session('error'), 'type' => 'error', 'duration' => 5000];
+    }
+    if (session('warning')) {
+        $initialToasts[] = ['message' => session('warning'), 'type' => 'warning', 'duration' => 4000];
+    }
+    if (session('info')) {
+        $initialToasts[] = ['message' => session('info'), 'type' => 'info', 'duration' => 3000];
+    }
+@endphp
+
+<div x-data="toastManager(@js($initialToasts))"
 class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
 role="region"
 aria-live="polite">

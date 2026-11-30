@@ -481,6 +481,10 @@ class DeploymentController extends Controller
     {
         $perPage = $request->integer('per_page', 15);
         $deployments = Deployment::where('user_id', $request->user()->id)
+            ->where(function (Builder $query) {
+                $query->whereNull('current_step')
+                    ->orWhere('current_step', '!=', 'runcloud_imported');
+            })
             ->withCount('subdomainFolders')
             ->latest()
             ->paginate($perPage);
@@ -537,6 +541,10 @@ class DeploymentController extends Controller
     private function filteredAdminQuery(array $filters): Builder
     {
         return Deployment::query()
+            ->where(function (Builder $query) {
+                $query->whereNull('current_step')
+                    ->orWhere('current_step', '!=', 'runcloud_imported');
+            })
             ->when(isset($filters['user_id']), fn (Builder $query) => $query->where('user_id', $filters['user_id']))
             ->when(isset($filters['statuses']) && is_array($filters['statuses']), fn (Builder $query) => $query->whereIn('status', $filters['statuses']))
             ->when(isset($filters['status']) && !isset($filters['statuses']), function (Builder $query) use ($filters) {

@@ -1,4 +1,4 @@
-<header class="sticky top-0 z-30 h-14 bg-[#fafafa]/90 dark:bg-[#121214]/90 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 flex items-center transition-colors">
+<header class="sticky z-30 h-14 bg-[#fafafa]/90 dark:bg-[#121214]/90 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 flex items-center transition-colors" style="top: var(--server-alert-height, 0px);">
     <div class="w-full px-4 sm:px-6 lg:px-8 flex justify-between items-center">
         <!-- Left: Mobile controls or Brand Name -->
         <div class="flex items-center gap-3">
