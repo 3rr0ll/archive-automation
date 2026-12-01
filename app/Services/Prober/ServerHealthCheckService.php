@@ -113,7 +113,7 @@ class ServerHealthCheckService
                 'http_statuses' => [],
                 'is_down' => false,
                 'down_status' => null,
-                'message' => "No completed domains found in database for {$serverName} ({$serverId}).",
+                'message' => "No completed domains found in database for {$serverName}.",
                 'checked_at' => $checkedAt,
             ];
         }
@@ -154,7 +154,7 @@ class ServerHealthCheckService
                 'http_statuses' => [],
                 'is_down' => false,
                 'down_status' => null,
-                'message' => $lastNsError ?? "None of the {$attempts} completed domain(s) matched your nameservers for {$serverName} ({$serverId}).",
+                'message' => $lastNsError ?? "None of the {$attempts} completed domain(s) matched your nameservers for {$serverName}.",
                 'checked_at' => $checkedAt,
             ];
         }
@@ -205,9 +205,9 @@ class ServerHealthCheckService
 
         $message = $isDown
             ? ($confirmedDomain
-                ? "Server {$serverName} (ID: {$serverId}) is down — HTTP {$downStatus} on {$matchedDomain} (confirmed on {$confirmedDomain})."
-                : "Server {$serverName} (ID: {$serverId}) is down — HTTP {$downStatus} on {$matchedDomain}.")
-            : "Server {$serverName} (ID: {$serverId}) is healthy (HTTP " . ($httpResult['status'] ?? 'N/A') . " on {$matchedDomain}).";
+                ? "Server {$serverName} is down — HTTP {$downStatus} on {$matchedDomain} (confirmed on {$confirmedDomain})."
+                : "Server {$serverName} is down — HTTP {$downStatus} on {$matchedDomain}.")
+            : "Server {$serverName} is healthy (HTTP " . ($httpResult['status'] ?? 'N/A') . " on {$matchedDomain}).";
 
         return [
             'server_id' => $serverId,

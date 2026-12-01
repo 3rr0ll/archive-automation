@@ -365,12 +365,41 @@ class DnsProbeService
             'site unavailable',
             'account suspended',
             'this site can\'t be reached',
+            'domain has expired',
+            'domain is expired',
+            'domain expired',
+            'expired domain',
+            'this domain expired',
+            'domain name has expired',
+            'domain name is expired',
+            'renew this domain',
+            'renew your domain',
+            'domain renewal',
+            'domain pending renewal',
+            'pending renewal or deletion',
+            'bluehost.com',
+            'hostmonster.com',
+            'justhost.com',
+            'fastdomain.com',
+            'hostgator.com',
+            'hostinger.com',
+            'porkbun.com',
+            'dynadot.com',
+            'namesilo.com',
+            'networksolutions.com',
+            '123-reg.co.uk',
+            'gandi.net',
         ];
 
         foreach ($parkingPatterns as $pattern) {
             if (str_contains($combinedText, $pattern)) {
                 return true;
             }
+        }
+
+        // Catch registrar/hosting default welcome titles like "Welcome domain.com - registrar.com"
+        if (preg_match('/\bwelcome\s+(?:to\s+)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}\s*[-–—|]\s*(?:www\.)?[a-z0-9-]+\.[a-z]{2,}\b/i', $combinedText)) {
+            return true;
         }
 
         return false;
