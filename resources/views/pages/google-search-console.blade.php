@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="mx-auto py-6" x-data="googleSearchConsolePage(@js($accounts ?? []), @js($legacyFallback ?? false))" x-init="init()">
+<div class="mx-auto" x-data="googleSearchConsolePage(@js($accounts ?? []), @js($legacyFallback ?? false))" x-init="init()">
     <!-- Skeleton Loading State -->
     <div x-show="isLoading">
         <x-skeleton.google-search-console-skeleton />

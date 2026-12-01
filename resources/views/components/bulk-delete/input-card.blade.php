@@ -1,4 +1,4 @@
-<div class="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 transition-colors">
+<div class="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 transition-colors">
     <div class="flex items-center justify-between mb-3">
         <label for="bulk-domain-input" class="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider flex items-center gap-2">
             <span>Input Domains</span>
@@ -49,13 +49,13 @@
         </div>
     </div>
 
-    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 mt-3.5">
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 mt-3">
         <button type="button"
                 @click="searchDomains()"
                 :disabled="isSearching || isDeleting || parsedInputDomains.length === 0"
-                class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-transparent dark:border-zinc-700/80 text-sm font-medium rounded-lg text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 focus:outline-none transition-colors shadow-sm cursor-pointer shrink-0">
-            <span x-show="isSearching" class="animate-spin inline-block size-3.5 border-2 border-white border-t-transparent rounded-full mr-1"></span>
-            <x-lucide-search x-show="!isSearching" class="size-4" />
+                class="h-8 inline-flex items-center justify-center gap-1.5 px-3 border border-transparent dark:border-zinc-700/80 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 focus:outline-none transition-colors shadow-sm cursor-pointer shrink-0">
+            <span x-show="isSearching" class="animate-spin inline-block size-3 border-2 border-white border-t-transparent rounded-full"></span>
+            <x-lucide-search x-show="!isSearching" class="size-3.5" />
             <span x-text="indexProgress ? `Loading app lists... ${indexProgress.loaded}/${indexProgress.total || '?'}` : (isSearching ? `Searching... ${searchProgress.checked}/${searchProgress.total}` : 'Search Domains')"></span>
         </button>
     </div>

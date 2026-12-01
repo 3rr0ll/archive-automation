@@ -7,8 +7,8 @@
     </div>
     <div class="flex items-center gap-3">
         <a href="{{ route('google.redirect') }}"
-           class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-transparent dark:border-zinc-700/80 text-sm font-medium rounded-lg text-white bg-zinc-900 hover:bg-zinc-800 focus:outline-none transition-colors shadow-sm cursor-pointer">
-            <x-lucide-log-in class="w-4 h-4" />
+           class="h-8 inline-flex items-center justify-center gap-1.5 px-3 border border-transparent dark:border-zinc-700/80 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 focus:outline-none transition-colors shadow-sm cursor-pointer">
+            <x-lucide-log-in class="size-3.5" />
             <span>Connect with Google (OAuth)</span>
         </a>
     </div>

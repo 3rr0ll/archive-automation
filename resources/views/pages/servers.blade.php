@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="mx-auto py-6" x-data="serversPage(@js($servers))">
+<div class="mx-auto" x-data="serversPage(@js($servers))">
     <!-- Skeleton Loading State -->
     <div x-show="isLoading">
         <x-skeleton.servers-skeleton />

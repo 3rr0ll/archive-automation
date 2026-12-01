@@ -72,6 +72,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/deployments/{deployment}/files/read', [DeploymentFileEditorController::class, 'readFile']);
     Route::post('/deployments/{deployment}/files/write', [DeploymentFileEditorController::class, 'writeFile']);
     Route::post('/deployments/{deployment}/files/create', [DeploymentFileEditorController::class, 'createFile']);
+    Route::post('/deployments/{deployment}/files/mkdir', [DeploymentFileEditorController::class, 'createFolder']);
+    Route::post('/deployments/{deployment}/files/rename', [DeploymentFileEditorController::class, 'renamePath']);
 });
 
 // Admin API Routes (Requires Admin Role)

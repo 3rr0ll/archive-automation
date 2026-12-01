@@ -111,7 +111,18 @@ export function deploymentFilesPage(deploymentId, deploymentData) {
         },
         saveStatus: '', // 'Saved', 'Unsaved changes', 'Saving...'
         isCreatingFile: false,
+        createType: 'file', // 'file' | 'folder'
+        createTargetDir: '',
         newFileName: '',
+        selectedItem: null,
+        renamingPath: null,
+        renameValue: '',
+        contextMenu: {
+            open: false,
+            x: 0,
+            y: 0,
+            item: null,
+        },
         searchFileQuery: '',
 
         // Editor Find & Replace State
@@ -487,6 +498,7 @@ export function deploymentFilesPage(deploymentId, deploymentData) {
         },
 
         selectItem(item) {
+            this.selectedItem = item;
             if (item.type === 'directory') {
                 this.toggleFolder(item);
             } else {
@@ -607,7 +619,100 @@ export function deploymentFilesPage(deploymentId, deploymentData) {
         },
 
         // Prompt / Create a new file
-        startNewFile() {
+        getParentDir(path) {
+            if (!path) return this.rootDir;
+            const normalized = path.replace(/\/+$/, '');
+            const idx = normalized.lastIndexOf('/');
+            return idx > 0 ? normalized.slice(0, idx) : this.rootDir;
+        },
+
+        getRelativePath(path) {
+            if (!path || !this.rootDir) return 'public_html';
+            const cleanRoot = this.rootDir.replace(/\/+$/, '');
+            if (path === cleanRoot) return 'public_html';
+            if (path.startsWith(cleanRoot + '/')) {
+                return 'public_html/' + path.slice(cleanRoot.length + 1);
+            }
+            return path;
+        },
+
+        findNodeByPath(path, list = this.items) {
+            for (const item of list) {
+                if (item.path === path) return item;
+                if (item.children && item.children.length > 0) {
+                    const found = this.findNodeByPath(path, item.children);
+                    if (found) return found;
+                }
+            }
+            return null;
+        },
+
+        async refreshDirectory(dirPath) {
+            const cleanRoot = (this.rootDir || '').replace(/\/+$/, '');
+            const cleanDir = (dirPath || cleanRoot).replace(/\/+$/, '');
+
+            if (!cleanDir || cleanDir === cleanRoot) {
+                await this.loadTree(cleanRoot);
+                return;
+            }
+
+            const folder = this.findNodeByPath(cleanDir);
+            if (!folder) {
+                await this.loadTree(cleanRoot);
+                return;
+            }
+
+            folder.loading = true;
+            try {
+                const url = `/api/deployments/${this.deploymentId}/files/tree?path=${encodeURIComponent(folder.path)}`;
+                const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                const data = await res.json();
+                if (data.success) {
+                    const nextLevel = (folder.level || 0) + 1;
+                    folder.children = (data.data.items || []).map(item => ({
+                        ...item,
+                        level: nextLevel,
+                        expanded: false,
+                        loading: false,
+                        loaded: false,
+                        children: []
+                    }));
+                    folder.loaded = true;
+                    folder.expanded = true;
+                }
+            } catch (err) {
+                this.showToast('Failed to refresh folder', 'error');
+            } finally {
+                folder.loading = false;
+            }
+        },
+
+        resolveTargetDir(explicitDir = null) {
+            if (explicitDir) return explicitDir;
+            if (this.selectedItem) {
+                return this.selectedItem.type === 'directory'
+                    ? this.selectedItem.path
+                    : this.getParentDir(this.selectedItem.path);
+            }
+            return this.currentDir || this.rootDir;
+        },
+
+        startNewFile(targetDir = null) {
+            this.renamingPath = null;
+            this.createType = 'file';
+            this.createTargetDir = this.resolveTargetDir(targetDir);
+            this.isCreatingFile = true;
+            this.newFileName = '';
+            this.$nextTick(() => {
+                const input = document.getElementById('new-file-name-input');
+                if (input) input.focus();
+            });
+        },
+
+        startNewFolder(targetDir = null) {
+            this.renamingPath = null;
+            this.createType = 'folder';
+            this.createTargetDir = this.resolveTargetDir(targetDir);
             this.isCreatingFile = true;
             this.newFileName = '';
             this.$nextTick(() => {
@@ -619,21 +724,25 @@ export function deploymentFilesPage(deploymentId, deploymentData) {
         cancelNewFile() {
             this.isCreatingFile = false;
             this.newFileName = '';
+            this.createTargetDir = '';
         },
 
         async submitNewFile() {
-            const trimmedName = this.newFileName.trim();
+            const trimmedName = this.newFileName.trim().replace(/^\/+|\/+$/g, '');
             if (!trimmedName) {
                 this.cancelNewFile();
                 return;
             }
 
-            // Target directory
-            const dir = this.currentDir || this.rootDir;
-            const targetPath = `${dir.replace(/\/$/, '')}/${trimmedName.replace(/^\//, '')}`;
+            const dir = (this.createTargetDir || this.currentDir || this.rootDir).replace(/\/+$/, '');
+            const targetPath = `${dir}/${trimmedName}`;
+            const isFolder = this.createType === 'folder';
+            const endpoint = isFolder
+                ? `/api/deployments/${this.deploymentId}/files/mkdir`
+                : `/api/deployments/${this.deploymentId}/files/create`;
 
             try {
-                const res = await fetch(`/api/deployments/${this.deploymentId}/files/create`, {
+                const res = await fetch(endpoint, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -645,20 +754,127 @@ export function deploymentFilesPage(deploymentId, deploymentData) {
 
                 const data = await res.json();
                 if (data.success) {
-                    this.showToast(`Created ${trimmedName}`, 'success');
+                    this.showToast(`Created ${isFolder ? 'folder' : 'file'} ${trimmedName}`, 'success');
                     this.cancelNewFile();
-                    await this.loadTree(dir);
-                    this.openFile({
-                        name: trimmedName,
-                        path: targetPath,
-                        type: 'file',
-                        size: 0
-                    });
+                    await this.refreshDirectory(dir);
+                    if (!isFolder) {
+                        this.openFile({
+                            name: trimmedName.split('/').pop(),
+                            path: targetPath,
+                            type: 'file',
+                            size: 0
+                        });
+                    }
                 } else {
-                    this.showToast(data.message || 'Failed to create file', 'error');
+                    this.showToast(data.message || `Failed to create ${isFolder ? 'folder' : 'file'}`, 'error');
                 }
             } catch (err) {
-                this.showToast('Network error while creating file', 'error');
+                this.showToast(`Network error while creating ${isFolder ? 'folder' : 'file'}`, 'error');
+            }
+        },
+
+        openContextMenu(event, item = null) {
+            this.selectedItem = item;
+            const menuWidth = 192;
+            const menuHeight = 160;
+            const x = Math.min(event.clientX, window.innerWidth - menuWidth - 8);
+            const y = Math.min(event.clientY, window.innerHeight - menuHeight - 8);
+            this.contextMenu = {
+                open: true,
+                x: Math.max(8, x),
+                y: Math.max(8, y),
+                item,
+            };
+        },
+
+        closeContextMenu() {
+            this.contextMenu.open = false;
+        },
+
+        startRename(item) {
+            this.cancelNewFile();
+            this.renamingPath = item.path;
+            this.renameValue = item.name;
+            this.$nextTick(() => {
+                const input = document.getElementById('rename-item-input');
+                if (input) {
+                    input.focus();
+                    const dotIdx = item.type === 'file' ? item.name.lastIndexOf('.') : -1;
+                    if (dotIdx > 0) {
+                        input.setSelectionRange(0, dotIdx);
+                    } else {
+                        input.select();
+                    }
+                }
+            });
+        },
+
+        cancelRename() {
+            this.renamingPath = null;
+            this.renameValue = '';
+        },
+
+        async submitRename(item) {
+            const newName = this.renameValue.trim().replace(/^\/+|\/+$/g, '');
+            if (!newName || newName === item.name || newName.includes('/')) {
+                if (newName.includes('/')) {
+                    this.showToast('Name cannot contain slashes', 'error');
+                }
+                this.cancelRename();
+                return;
+            }
+
+            const parentDir = this.getParentDir(item.path);
+            const oldPath = item.path;
+            const newPath = `${parentDir.replace(/\/+$/, '')}/${newName}`;
+
+            try {
+                const res = await fetch(`/api/deployments/${this.deploymentId}/files/rename`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                    },
+                    body: JSON.stringify({ old_path: oldPath, new_path: newPath })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    // Update open tabs and cached contents
+                    this.openTabs.forEach(tab => {
+                        if (tab.path === oldPath) {
+                            const cached = tabContents.get(oldPath);
+                            if (cached !== undefined) {
+                                tabContents.delete(oldPath);
+                                tabContents.set(newPath, cached);
+                            }
+                            tab.path = newPath;
+                            tab.name = newName;
+                        } else if (item.type === 'directory' && tab.path.startsWith(oldPath + '/')) {
+                            const updatedTabPath = newPath + tab.path.slice(oldPath.length);
+                            const cached = tabContents.get(tab.path);
+                            if (cached !== undefined) {
+                                tabContents.delete(tab.path);
+                                tabContents.set(updatedTabPath, cached);
+                            }
+                            tab.path = updatedTabPath;
+                        }
+                    });
+
+                    if (this.activeFile && this.activeFile.path === newPath && rawEditorView) {
+                        const currentDoc = rawEditorView.state.doc.toString();
+                        this.mountCodeMirror(currentDoc, this.activeFile.name);
+                    }
+
+                    this.showToast(`Renamed to ${newName}`, 'success');
+                    this.cancelRename();
+                    await this.refreshDirectory(parentDir);
+                } else {
+                    this.showToast(data.message || 'Failed to rename', 'error');
+                }
+            } catch (err) {
+                this.showToast('Network error while renaming', 'error');
             }
         },
 

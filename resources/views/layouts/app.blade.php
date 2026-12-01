@@ -95,7 +95,7 @@
     @endif
 
     <!-- Main Shell -->
-    <div class="flex-1 flex flex-col transition-all duration-200 {{ auth()->user()?->isAdmin() ? 'md:pl-64' : '' }}"
+    <div class="flex-1 flex flex-col transition-all duration-200 {{ auth()->user()?->isAdmin() ? 'md:pl-56' : '' }}"
          @if(auth()->user()?->isAdmin())
              x-data
              :class="{ 'sidebar-collapsed-shell': $store.sidebar?.collapsed }"

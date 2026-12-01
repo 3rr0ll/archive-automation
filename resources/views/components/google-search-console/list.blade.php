@@ -10,7 +10,7 @@
                 Connect your Google account with OAuth to automatically manage and verify domains in Search Console.
             </p>
             <a href="{{ route('google.redirect') }}"
-               class="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 border border-transparent dark:border-zinc-700/80 transition cursor-pointer shadow-sm">
+               class="mt-4 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 border border-transparent dark:border-zinc-700/80 transition cursor-pointer shadow-sm">
                 <x-lucide-log-in class="size-3.5" />
                 <span>Connect with Google (OAuth)</span>
             </a>
@@ -28,107 +28,109 @@
         </div>
     </template>
 
-    <!-- Table Rows -->
+    <!-- Table -->
     <template x-if="filteredAccounts.length > 0">
-        <ul role="list">
-            <template x-for="(account, index) in filteredAccounts" :key="account.id">
-                <li class="bg-white dark:bg-[#18181b] hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition-colors relative"
-                    x-data="{ open: false }"
-                    :class="[
-                        index === 0 ? 'rounded-t-lg' : '',
-                        index === filteredAccounts.length - 1 ? 'rounded-b-lg' : 'border-b border-zinc-200 dark:border-zinc-800',
-                        open ? 'z-30' : 'z-10'
-                    ]">
-                    <div class="px-4 py-4 sm:px-6 flex items-center justify-between"
-                         :class="[
-                             index === 0 ? 'rounded-t-lg' : '',
-                             index === filteredAccounts.length - 1 ? 'rounded-b-lg' : ''
-                         ]">
-                        <div class="flex items-center gap-3.5 flex-1 min-w-0 pr-4">
-                            <div class="flex-shrink-0 text-zinc-400 dark:text-zinc-500">
-                                <x-lucide-globe class="h-4 w-4" />
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="flex items-center gap-2.5">
-                                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate" x-text="account.name"></span>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium"
-                                          :class="account.is_active 
-                                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60' 
-                                              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700'"
-                                          x-text="account.is_active ? 'Active' : 'Inactive'">
-                                    </span>
+        <div class="overflow-x-auto sm:overflow-visible">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/50 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <th class="px-4 py-2 rounded-tl-lg">Account</th>
+                        <th class="px-4 py-2">Client Email</th>
+                        <th class="hidden md:table-cell px-4 py-2">Owner</th>
+                        <th class="px-4 py-2">Status</th>
+                        <th class="hidden sm:table-cell px-4 py-2">Added</th>
+                        <th class="px-4 py-2 text-right rounded-tr-lg">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="text-xs">
+                    <template x-for="(account, index) in filteredAccounts" :key="account.id">
+                        <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
+                            :class="index < filteredAccounts.length - 1 ? 'border-b border-zinc-200 dark:border-zinc-800' : ''"
+                            x-data="{ open: false }">
+                            <!-- Account Name -->
+                            <td class="px-4 py-2.5 align-middle whitespace-nowrap"
+                                :class="index === filteredAccounts.length - 1 ? 'rounded-bl-lg' : ''">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <x-lucide-globe class="size-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                    <span class="font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-[200px]" x-text="account.name"></span>
                                 </div>
-                                <div class="flex flex-wrap items-center gap-3 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                    <span class="font-mono text-zinc-600 dark:text-zinc-400 truncate max-w-sm" x-text="account.client_email"></span>
-                                    <template x-if="account.owner_email">
-                                        <span class="flex items-center gap-1.5">
-                                            <span class="text-zinc-300 dark:text-zinc-700">•</span>
-                                            <span>Owner: <strong class="font-medium text-zinc-700 dark:text-zinc-300" x-text="account.owner_email"></strong></span>
-                                        </span>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
+                            </td>
 
-                        <!-- Right Actions -->
-                        <div class="flex items-center justify-between gap-6 flex-shrink-0">
-                            <div class="hidden sm:flex items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                                <span x-text="`Added ${formatDate(account.created_at)}`"></span>
-                            </div>
+                            <!-- Client Email -->
+                            <td class="px-4 py-2.5 align-middle whitespace-nowrap font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
+                                <span class="truncate block max-w-[260px]" x-text="account.client_email"></span>
+                            </td>
 
-                            <!-- Dropdown Menu -->
-                            <div class="relative">
-                                <button type="button" 
-                                        @click="open = !open" 
-                                        @click.away="open = false" 
-                                        class="text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 focus:outline-none rounded p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                        title="Actions">
-                                    <x-lucide-ellipsis-vertical class="h-4 w-4" />
-                                </button>
+                            <!-- Owner -->
+                            <td class="hidden md:table-cell px-4 py-2.5 align-middle whitespace-nowrap text-zinc-600 dark:text-zinc-400"
+                                x-text="account.owner_email || '—'"></td>
 
-                                <div x-show="open" 
-                                     x-transition.opacity 
-                                     style="display: none;" 
-                                     class="absolute right-0 z-50 w-44 rounded-md bg-white dark:bg-[#18181b] py-1 border border-zinc-200 dark:border-zinc-800 shadow-lg text-sm focus:outline-none" 
-                                     :class="filteredAccounts.length > 1 && index === filteredAccounts.length - 1 ? 'bottom-full mb-2 origin-bottom-right' : 'top-full mt-2 origin-top-right'"
-                                     role="menu">
-                                    
-                                    <!-- Test Connection -->
-                                    <button type="button" 
-                                            @click="testAccount(account); open = false;" 
-                                            :disabled="testingId === account.id"
-                                            class="flex items-center gap-2 w-full text-left px-4 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50" 
-                                            role="menuitem">
-                                        <x-lucide-activity class="size-4 text-zinc-400 dark:text-zinc-500" />
-                                        <span x-text="testingId === account.id ? 'Testing...' : 'Test Connection'"></span>
+                            <!-- Status -->
+                            <td class="px-4 py-2.5 align-middle whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium border"
+                                      :class="account.is_active
+                                          ? 'bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'">
+                                    <span class="size-1.5 rounded-full" :class="account.is_active ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-500'"></span>
+                                    <span x-text="account.is_active ? 'Active' : 'Inactive'"></span>
+                                </span>
+                            </td>
+
+                            <!-- Added -->
+                            <td class="hidden sm:table-cell px-4 py-2.5 align-middle whitespace-nowrap text-zinc-500 dark:text-zinc-400"
+                                x-text="formatDate(account.created_at)"></td>
+
+                            <!-- Actions -->
+                            <td class="px-4 py-2.5 align-middle whitespace-nowrap text-right"
+                                :class="index === filteredAccounts.length - 1 ? 'rounded-br-lg' : ''">
+                                <div class="relative inline-block">
+                                    <button type="button"
+                                            @click="open = !open"
+                                            @click.away="open = false"
+                                            class="text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 focus:outline-none rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                            title="Actions">
+                                        <x-lucide-ellipsis-vertical class="size-4" />
                                     </button>
-
-                                    <!-- Activate Account -->
-                                    <template x-if="!account.is_active">
-                                        <button type="button" 
-                                                @click="activateAccount(account); open = false;" 
-                                                :disabled="activatingId === account.id"
-                                                class="flex items-center gap-2 w-full text-left px-4 py-2 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer disabled:opacity-50" 
+                                    <div x-show="open"
+                                         x-transition.opacity
+                                         style="display: none;"
+                                         class="absolute right-0 z-50 w-44 rounded-md bg-white dark:bg-[#18181b] py-1 border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs text-left focus:outline-none"
+                                         :class="filteredAccounts.length > 1 && index === filteredAccounts.length - 1 ? 'bottom-full mb-1 origin-bottom-right' : 'top-full mt-1 origin-top-right'"
+                                         role="menu">
+                                        <button type="button"
+                                                @click="testAccount(account); open = false;"
+                                                :disabled="testingId === account.id"
+                                                class="flex items-center gap-2 w-full text-left px-3.5 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
                                                 role="menuitem">
-                                            <x-lucide-check class="size-4" />
-                                            <span x-text="activatingId === account.id ? 'Activating...' : 'Set Active'"></span>
+                                            <x-lucide-activity class="size-3.5 text-zinc-400 dark:text-zinc-500" />
+                                            <span x-text="testingId === account.id ? 'Testing...' : 'Test Connection'"></span>
                                         </button>
-                                    </template>
 
-                                    <!-- Delete Account -->
-                                    <button type="button" 
-                                            @click="deleteAccount(account); open = false;" 
-                                            class="flex items-center gap-2 w-full text-left px-4 py-2 text-red-600 dark:text-rose-300/90 hover:bg-red-50 dark:hover:bg-rose-950/30 cursor-pointer" 
-                                            role="menuitem">
-                                        <x-lucide-trash-2 class="size-4 text-red-500 dark:text-rose-400" />
-                                        <span>Delete</span>
-                                    </button>
+                                        <template x-if="!account.is_active">
+                                            <button type="button"
+                                                    @click="activateAccount(account); open = false;"
+                                                    :disabled="activatingId === account.id"
+                                                    class="flex items-center gap-2 w-full text-left px-3.5 py-2 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer disabled:opacity-50"
+                                                    role="menuitem">
+                                                <x-lucide-check class="size-3.5" />
+                                                <span x-text="activatingId === account.id ? 'Activating...' : 'Set Active'"></span>
+                                            </button>
+                                        </template>
+
+                                        <button type="button"
+                                                @click="deleteAccount(account); open = false;"
+                                                class="flex items-center gap-2 w-full text-left px-3.5 py-2 text-red-600 dark:text-rose-300/90 hover:bg-red-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                                role="menuitem">
+                                            <x-lucide-trash-2 class="size-3.5 text-red-500 dark:text-rose-400" />
+                                            <span>Delete</span>
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-                </li>
-            </template>
-        </ul>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
     </template>
 </div>

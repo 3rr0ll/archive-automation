@@ -556,6 +556,16 @@ class DeploymentController extends Controller
             })
             ->when(isset($filters['archive_status']), fn (Builder $query) => $query->where('archive_status', $filters['archive_status']))
             ->when(isset($filters['server_id']), fn (Builder $query) => $query->where('server_id', $filters['server_id']))
+            ->when(isset($filters['deployment_type']), function (Builder $query) use ($filters) {
+                if ($filters['deployment_type'] === 'redirect') {
+                    $query->where('deployment_type', 'redirect');
+                } else {
+                    $query->where(function (Builder $q) {
+                        $q->whereNull('deployment_type')
+                            ->orWhere('deployment_type', '!=', 'redirect');
+                    });
+                }
+            })
             ->when(isset($filters['search']), fn (Builder $query) => $query->where('domain', 'like', '%'.$filters['search'].'%'))
             ->when(isset($filters['current_step']), fn (Builder $query) => $query->where('current_step', $filters['current_step']))
             ->when(isset($filters['date_from']), fn (Builder $query) => $query->whereDate('created_at', '>=', $filters['date_from']))

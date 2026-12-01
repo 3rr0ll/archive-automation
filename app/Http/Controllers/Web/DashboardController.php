@@ -7,6 +7,7 @@ use App\Models\Deployment;
 use App\Models\Server;
 use App\Services\Cache\ApplicationCache;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -36,9 +37,13 @@ class DashboardController extends Controller
         $initialCompleted = Deployment::with(['user:id,name,email', 'server'])
             ->withCount('subdomainFolders')
             ->where('status', 'completed')
+            ->where(function (Builder $query) {
+                $query->whereNull('current_step')
+                    ->orWhere('current_step', '!=', 'runcloud_imported');
+            })
             ->latest('created_at')
             ->orderByDesc('id')
-            ->paginate(9);
+            ->paginate(20);
 
         $servers = $this->cache->rememberLocalServers(function () {
             return Server::where('is_active', true)
