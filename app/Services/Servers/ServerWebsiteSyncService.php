@@ -13,15 +13,13 @@ use Illuminate\Support\Facades\DB;
 
 class ServerWebsiteSyncService
 {
-    private const APPS_PER_REQUEST = 4;
-
     public function __construct(private RunCloudWebAppService $webApps) {}
 
     /** @return array{imported: int, existing: int, unavailable: int, next: ?array{page: int, offset: int}} */
-    public function sync(Server $server, User $user, int $page, int $offset): array
+    public function sync(Server $server, User $user, int $page, int $offset = 0): array
     {
         $listing = $this->webApps->getWebsiteSyncPage($server->server_id, $page);
-        $apps = array_slice($listing['apps'], $offset, self::APPS_PER_REQUEST);
+        $apps = $listing['apps'];
         $counts = ['imported' => 0, 'existing' => 0, 'unavailable' => 0];
         $websites = [];
 
@@ -40,7 +38,7 @@ class ServerWebsiteSyncService
                 continue;
             }
 
-            $domains = $this->websiteDomains($server, $appId, $app);
+            $domains = $this->websiteDomains($app);
             if ($domains === []) {
                 $counts['unavailable']++;
 
@@ -58,33 +56,52 @@ class ServerWebsiteSyncService
             $counts['existing'] += count($websites) - $imported;
         }
 
-        $nextOffset = $offset + count($apps);
-        $next = $nextOffset < count($listing['apps'])
-            ? ['page' => $page, 'offset' => $nextOffset]
-            : ($listing['next_page'] === null ? null : ['page' => $listing['next_page'], 'offset' => 0]);
+        $next = $listing['next_page'] === null
+            ? null
+            : ['page' => $listing['next_page'], 'offset' => 0];
 
         return [...$counts, 'next' => $next];
     }
 
     /**
+     * Extract domains directly from the raw /webapps JSON without making per-app API calls.
+     *
      * @param  array<string, mixed>  $app
      * @return list<string>
      */
-    private function websiteDomains(Server $server, int $appId, array $app): array
+    private function websiteDomains(array $app): array
     {
-        $domains = collect($app['domains'] ?? []);
-        $primary = $this->validHostname(data_get($app, 'primaryDomain.name'))
-            ?? $this->validHostname($app['domainName'] ?? null);
+        $domains = collect($app['domains'] ?? [])
+            ->map(function (mixed $domain): ?array {
+                if (is_array($domain)) {
+                    return [
+                        'name' => $domain['name'] ?? $domain['domainName'] ?? $domain['domain'] ?? null,
+                        'is_primary' => ($domain['type'] ?? null) === 'primary',
+                    ];
+                }
 
-        if ($domains->isEmpty() && $primary === null) {
-            $domains = collect($this->webApps->getWebsiteSyncDomains($server->server_id, $appId));
-        }
+                if (is_string($domain)) {
+                    return ['name' => $domain, 'is_primary' => false];
+                }
 
-        return $domains
-            ->filter(fn (mixed $domain): bool => is_array($domain))
-            ->sortByDesc(fn (array $domain): bool => ($domain['type'] ?? null) === 'primary')
-            ->pluck('name')
-            ->prepend($primary)
+                return null;
+            })
+            ->filter()
+            ->sortByDesc('is_primary')
+            ->pluck('name');
+
+        $candidates = [
+            data_get($app, 'primaryDomain.name'),
+            data_get($app, 'primary_domain.name'),
+            is_string($app['primary_domain'] ?? null) ? $app['primary_domain'] : null,
+            $app['domainName'] ?? null,
+            $app['domain_name'] ?? null,
+            is_string($app['domain'] ?? null) ? $app['domain'] : null,
+            is_string($app['url'] ?? null) ? parse_url($app['url'], PHP_URL_HOST) : null,
+        ];
+
+        return collect($candidates)
+            ->merge($domains)
             ->map($this->validHostname(...))
             ->filter()
             ->unique()
