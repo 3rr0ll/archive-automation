@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="mx-auto py-6" x-data="environmentVariablesPage(@js($variables))">
+<div class="mx-auto" x-data="environmentVariablesPage(@js($variables))">
     <!-- Skeleton Loading State -->
     <div x-show="isLoading">
         <x-skeleton.environment-variables-skeleton />

@@ -9,9 +9,9 @@
         <button type="button" 
                 @click="syncFromRunCloud()" 
                 :disabled="isSyncing" 
-                class="inline-flex items-center justify-center px-4 py-2 border border-transparent dark:border-zinc-700/80 text-sm font-medium rounded-lg text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 focus:outline-none transition-colors shadow-sm cursor-pointer">
-            <span x-show="isSyncing" class="animate-spin inline-block size-3.5 border-2 border-white border-t-transparent rounded-full mr-2"></span>
-            <x-lucide-refresh-cw x-show="!isSyncing" class="w-4 h-4 mr-2" />
+                class="h-8 inline-flex items-center justify-center gap-1.5 px-3 border border-transparent dark:border-zinc-700/80 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 focus:outline-none transition-colors shadow-sm cursor-pointer">
+            <span x-show="isSyncing" class="animate-spin inline-block size-3 border-2 border-white border-t-transparent rounded-full"></span>
+            <x-lucide-refresh-cw x-show="!isSyncing" class="size-3.5" />
             <span x-text="isSyncing ? 'Syncing' : 'Sync from RunCloud'"></span>
         </button>
     </div>

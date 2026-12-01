@@ -158,10 +158,10 @@ html.dark {
 
 @media (min-width: 768px) {
     .sidebar-collapsed-shell {
-        padding-left: 4rem !important;
+        padding-left: 3.5rem !important;
     }
     .sidebar-collapsed-nav {
-        width: 4rem !important;
+        width: 3.5rem !important;
     }
 }
 

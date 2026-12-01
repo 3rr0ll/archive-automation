@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="mx-auto py-6" x-data="bulkDeletePage()">
+<div class="mx-auto" x-data="bulkDeletePage()">
     <!-- Skeleton Loading State -->
     <div x-show="isLoading">
         <x-skeleton.bulk-delete-skeleton />

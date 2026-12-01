@@ -8,8 +8,8 @@
     <div class="flex items-center gap-3">
         <button type="button" 
                 @click="openCreateModal()" 
-                class="inline-flex items-center justify-center px-4 py-2 border border-transparent dark:border-zinc-700/80 text-sm font-medium rounded-lg text-white bg-zinc-900 hover:bg-zinc-800 focus:outline-none transition-colors shadow-sm cursor-pointer">
-            <x-lucide-user-plus class="w-4 h-4 mr-2" />
+                class="h-8 inline-flex items-center justify-center gap-1.5 px-3 border border-transparent dark:border-zinc-700/80 text-xs font-medium rounded-md text-white bg-zinc-900 hover:bg-zinc-800 focus:outline-none transition-colors shadow-sm cursor-pointer">
+            <x-lucide-user-plus class="size-3.5" />
             <span>Add User</span>
         </button>
     </div>

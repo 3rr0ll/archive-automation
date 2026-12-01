@@ -217,6 +217,98 @@ class DeploymentFileEditorController extends Controller
     }
 
     /**
+     * Create a new folder.
+     */
+    public function createFolder(Request $request, Deployment $deployment): JsonResponse
+    {
+        $request->validate([
+            'path' => ['required', 'string'],
+        ]);
+
+        $target = $this->resolveDeploymentTarget($deployment);
+        $dirPath = rtrim(str_replace('\\', '/', $request->input('path')), '/');
+
+        if (! str_starts_with($dirPath, $target['root_dir'].'/')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Path is outside webapp directory.',
+            ], 403);
+        }
+
+        try {
+            $this->sftpFileService->createDirectory($target['host'], $dirPath);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Folder created successfully.',
+                'data' => [
+                    'path' => $dirPath,
+                    'name' => basename($dirPath),
+                    'type' => 'directory',
+                    'size' => 0,
+                ],
+            ]);
+        } catch (Throwable $e) {
+            Log::error('SFTP folder create failed: '.$e->getMessage(), [
+                'deployment_id' => $deployment->id,
+                'path' => $dirPath,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Rename a file or folder.
+     */
+    public function renamePath(Request $request, Deployment $deployment): JsonResponse
+    {
+        $request->validate([
+            'old_path' => ['required', 'string'],
+            'new_path' => ['required', 'string'],
+        ]);
+
+        $target = $this->resolveDeploymentTarget($deployment);
+        $oldPath = rtrim(str_replace('\\', '/', $request->input('old_path')), '/');
+        $newPath = rtrim(str_replace('\\', '/', $request->input('new_path')), '/');
+
+        if (! str_starts_with($oldPath, $target['root_dir'].'/') || ! str_starts_with($newPath, $target['root_dir'].'/')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Path is outside webapp directory.',
+            ], 403);
+        }
+
+        try {
+            $this->sftpFileService->renamePath($target['host'], $oldPath, $newPath);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Renamed successfully.',
+                'data' => [
+                    'old_path' => $oldPath,
+                    'new_path' => $newPath,
+                    'name' => basename($newPath),
+                ],
+            ]);
+        } catch (Throwable $e) {
+            Log::error('SFTP rename failed: '.$e->getMessage(), [
+                'deployment_id' => $deployment->id,
+                'old_path' => $oldPath,
+                'new_path' => $newPath,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Download the workspace directory directly as a streamed archive.
      */
     public function downloadZip(Deployment $deployment)

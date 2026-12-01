@@ -23,10 +23,10 @@
         <!-- Top Search & Actions Bar -->
         <x-dashboard.search-bar />
 
-        <!-- Main Grid Layout -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- Main Layout -->
+        <div class="flex flex-col lg:flex-row gap-8 items-start">
             <!-- Left Column: Queue & Failed Domains -->
-            <div class="lg:col-span-4 xl:col-span-3 space-y-8">
+            <div class="w-full lg:w-72 xl:w-80 shrink-0 space-y-8">
                 <x-dashboard.queue />
                 <x-dashboard.failed-domains />
             </div>

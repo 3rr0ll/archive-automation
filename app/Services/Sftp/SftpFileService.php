@@ -169,6 +169,60 @@ class SftpFileService
     }
 
     /**
+     * Create a remote directory recursively.
+     */
+    public function createDirectory(string $host, string $dirPath): void
+    {
+        $this->guardPath($dirPath);
+
+        $client = $this->connectionFactory->connect($host);
+
+        if ($client->is_dir($dirPath)) {
+            throw new RuntimeException('Folder already exists.');
+        }
+
+        if ($client->is_file($dirPath)) {
+            throw new RuntimeException('A file with that name already exists.');
+        }
+
+        if (! $client->mkdir($dirPath, -1, true)) {
+            throw new RuntimeException("Could not create folder: {$dirPath}");
+        }
+    }
+
+    /**
+     * Rename a remote file or directory.
+     */
+    public function renamePath(string $host, string $oldPath, string $newPath): void
+    {
+        $this->guardPath($oldPath);
+        $this->guardPath($newPath);
+
+        if ($oldPath === $newPath) {
+            return;
+        }
+
+        $client = $this->connectionFactory->connect($host);
+
+        if (! $client->file_exists($oldPath)) {
+            throw new RuntimeException("Source path not found: {$oldPath}");
+        }
+
+        if ($client->file_exists($newPath)) {
+            throw new RuntimeException('A file or folder with that name already exists.');
+        }
+
+        $parentDir = dirname($newPath);
+        if (! $client->is_dir($parentDir) && ! $client->mkdir($parentDir, -1, true)) {
+            throw new RuntimeException("Could not create parent directory: {$parentDir}");
+        }
+
+        if (! $client->rename($oldPath, $newPath)) {
+            throw new RuntimeException("Could not rename {$oldPath} to {$newPath}");
+        }
+    }
+
+    /**
      * Create an archive (ZIP or tar.gz) on the remote server directly.
      * Returns metadata: [ 'path' => string, 'size' => int, 'format' => 'zip'|'tar.gz' ]
      *

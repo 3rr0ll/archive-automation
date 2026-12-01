@@ -44,9 +44,10 @@ export function dashboardOverview(
         servers: Array.isArray(initialServers) ? initialServers.filter(s => Boolean(s.is_active)) : [],
 
         // Pagination state (server-driven)
+        deploymentTypeFilter: '',
         currentPage: 1,
-        perPage: 9,
-        totalPages: Math.max(1, Math.ceil((Number(initialTotal) || 0) / 9)),
+        perPage: 20,
+        totalPages: Math.max(1, Math.ceil((Number(initialTotal) || 0) / 20)),
 
         // Drawer Form state
         form: {
@@ -102,8 +103,12 @@ export function dashboardOverview(
                 console.error('Failed to initialize dashboard:', error);
             }
 
-            // Watch search query to fetch from server
+            // Watch search query and deployment type filter to fetch from server
             this.$watch('searchQuery', () => {
+                this.currentPage = 1;
+                this.fetchPageDeployments(1, true);
+            });
+            this.$watch('deploymentTypeFilter', () => {
                 this.currentPage = 1;
                 this.fetchPageDeployments(1, true);
             });
@@ -192,6 +197,9 @@ export function dashboardOverview(
                 };
                 if (this.searchQuery && this.searchQuery.trim() !== '') {
                     params.search = this.searchQuery.trim();
+                }
+                if (this.deploymentTypeFilter) {
+                    params.deployment_type = this.deploymentTypeFilter;
                 }
 
                 const res = await fetchDeployments(true, params);

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="mx-auto py-6" x-data="usersPage(@js($users), {{ auth()->id() ?? 'null' }})">
+<div class="mx-auto" x-data="usersPage(@js($users), {{ auth()->id() ?? 'null' }})">
     <!-- Skeleton Loading State -->
     <div x-show="isLoading">
         <x-skeleton.users-skeleton />
