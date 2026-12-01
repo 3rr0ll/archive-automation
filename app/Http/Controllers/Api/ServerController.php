@@ -41,6 +41,27 @@ class ServerController extends Controller
     }
 
     /**
+     * List all RunCloud/SSH-synced domains stored for a server.
+     */
+    public function syncedDomains(Server $server): JsonResponse
+    {
+        $domains = $server->deployments()
+            ->where('current_step', 'runcloud_imported')
+            ->orderBy('domain')
+            ->get(['id', 'domain', 'version', 'status', 'created_at']);
+
+        return response()->json([
+            'server' => [
+                'id' => $server->id,
+                'server_id' => $server->server_id,
+                'name' => $server->name,
+            ],
+            'total' => $domains->count(),
+            'data' => $domains,
+        ]);
+    }
+
+    /**
      * Sync servers from RunCloud to the local database.
      */
     public function sync(): JsonResponse
@@ -84,6 +105,7 @@ class ServerController extends Controller
         $validated = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'offset' => ['sometimes', 'integer', 'min:0'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:20'],
         ]);
 
         try {
@@ -92,6 +114,7 @@ class ServerController extends Controller
                 $request->user(),
                 (int) ($validated['page'] ?? 1),
                 (int) ($validated['offset'] ?? 0),
+                (int) ($validated['limit'] ?? 5),
             );
         } catch (LockTimeoutException) {
             return response()->json(['message' => 'Another website sync is saving. Try again shortly.'], 409);

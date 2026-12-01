@@ -30,7 +30,7 @@ class CheckServersHealthCommand extends Command
         $results = $healthCheckService->checkAllServers();
 
         foreach ($results['servers'] as $server) {
-            $label = "{$server['server_name']} ({$server['server_id']})";
+            $label = $server['server_name'];
 
             if ($server['is_down']) {
                 $this->error("[DOWN] {$label}: {$server['message']}");
