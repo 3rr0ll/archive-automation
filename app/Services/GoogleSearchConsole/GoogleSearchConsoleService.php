@@ -628,7 +628,7 @@ class GoogleSearchConsoleService
             'checked_at' => now()->toIso8601String(),
         ];
 
-        Cache::put($cacheKey, $status, now()->addSeconds(self::PROPERTY_LIMIT_CACHE_TTL_SECONDS));
+        Cache::forever($cacheKey, $status);
 
         if ($status['is_full']) {
             $accountLabel = (string) ($account->client_email ?? $account->name ?? 'Active GSC Account');

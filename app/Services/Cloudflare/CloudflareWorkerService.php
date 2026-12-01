@@ -518,6 +518,17 @@ class CloudflareWorkerService
     }
 
     /**
+     * Refresh the Worker route count for a domain's Cloudflare zone and update the alert cache.
+     */
+    public function refreshZoneRouteCountForDomain(string $domain): void
+    {
+        $zoneId = $this->client->getZoneId($domain);
+        $this->cache->forgetCloudflareWorkerRoutes($zoneId);
+        $routes = $this->getWorkerRoutes($zoneId);
+        $this->recordZoneRouteCount($zoneId, count($routes), $domain);
+    }
+
+    /**
      * Return the latest cached Cloudflare Worker route limit status.
      *
      * @return array<string, mixed>

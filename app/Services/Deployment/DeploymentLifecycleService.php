@@ -161,8 +161,11 @@ class DeploymentLifecycleService
 
     public function retry(Deployment $deployment): Deployment
     {
-        if (! in_array($deployment->status, [DeploymentStatus::Failed, DeploymentStatus::Cancelled], true)) {
-            throw new DomainException('Only failed or cancelled deployments can be retried.');
+        if (
+            ! in_array($deployment->status, [DeploymentStatus::Failed, DeploymentStatus::Cancelled], true)
+            && $deployment->current_step !== 'frozen'
+        ) {
+            throw new DomainException('Only failed, cancelled, or frozen deployments can be retried.');
         }
 
         $isRedirect = ($deployment->deployment_type ?? null) === 'redirect' || $deployment->archive_source === 'redirect';

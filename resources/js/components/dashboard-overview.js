@@ -45,6 +45,8 @@ export function dashboardOverview(
 
         // Pagination state (server-driven)
         deploymentTypeFilter: '',
+        hasSubfoldersFilter: false,
+        sortBy: 'newest',
         currentPage: 1,
         perPage: 20,
         totalPages: Math.max(1, Math.ceil((Number(initialTotal) || 0) / 20)),
@@ -109,6 +111,14 @@ export function dashboardOverview(
                 this.fetchPageDeployments(1, true);
             });
             this.$watch('deploymentTypeFilter', () => {
+                this.currentPage = 1;
+                this.fetchPageDeployments(1, true);
+            });
+            this.$watch('hasSubfoldersFilter', () => {
+                this.currentPage = 1;
+                this.fetchPageDeployments(1, true);
+            });
+            this.$watch('sortBy', () => {
                 this.currentPage = 1;
                 this.fetchPageDeployments(1, true);
             });
@@ -201,6 +211,18 @@ export function dashboardOverview(
                 if (this.deploymentTypeFilter) {
                     params.deployment_type = this.deploymentTypeFilter;
                 }
+                if (this.hasSubfoldersFilter) {
+                    params.has_subfolders = 1;
+                }
+                const sortMap = {
+                    newest: { sort_by: 'created_at', sort_direction: 'desc' },
+                    oldest: { sort_by: 'created_at', sort_direction: 'asc' },
+                    domain_asc: { sort_by: 'domain', sort_direction: 'asc' },
+                    domain_desc: { sort_by: 'domain', sort_direction: 'desc' },
+                };
+                const selectedSort = sortMap[this.sortBy] || sortMap.newest;
+                params.sort_by = selectedSort.sort_by;
+                params.sort_direction = selectedSort.sort_direction;
 
                 const res = await fetchDeployments(true, params);
                 const items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
@@ -442,6 +464,7 @@ export function dashboardOverview(
                 'submitting_to_google_search_console': 'GSC Submission',
                 'completed': 'Done',
                 'failed': 'Failed',
+                'frozen': 'Frozen',
             };
             return labels[step] || step.replace(/_/g, ' ');
         },

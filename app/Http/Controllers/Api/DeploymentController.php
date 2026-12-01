@@ -566,6 +566,7 @@ class DeploymentController extends Controller
                     });
                 }
             })
+            ->when(! empty($filters['has_subfolders']), fn (Builder $query) => $query->whereHas('subdomainFolders'))
             ->when(isset($filters['search']), fn (Builder $query) => $query->where('domain', 'like', '%'.$filters['search'].'%'))
             ->when(isset($filters['current_step']), fn (Builder $query) => $query->where('current_step', $filters['current_step']))
             ->when(isset($filters['date_from']), fn (Builder $query) => $query->whereDate('created_at', '>=', $filters['date_from']))
