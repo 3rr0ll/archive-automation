@@ -53,6 +53,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/probe/http-status', [ProbeController::class, 'httpStatus']);
     Route::get('/servers/health-alerts', [ProbeController::class, 'serverHealthAlerts']);
     Route::post('/servers/health-alerts/check', [ProbeController::class, 'runServerHealthCheck']);
+    Route::get('/google-search-console/property-alert', [GoogleSearchConsoleAccountController::class, 'propertyLimitAlert']);
 
     // Deployments API (Authenticated Users)
     Route::post('/deployment-uploads/chunks', [ChunkedArchiveUploadController::class, 'store']);

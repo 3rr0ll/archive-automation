@@ -17,7 +17,7 @@ export function serverDownAlert(initialDownServers = []) {
             this.onResize = () => this.syncHeight();
             window.addEventListener('resize', this.onResize);
 
-            this.pollTimer = setInterval(() => this.fetchAlerts(), 300000);
+            this.pollTimer = setInterval(() => this.fetchAlerts(), 60000);
         },
 
         destroy() {
@@ -31,8 +31,7 @@ export function serverDownAlert(initialDownServers = []) {
         },
 
         syncHeight() {
-            const height = this.isVisible ? this.$el.offsetHeight : 0;
-            document.documentElement.style.setProperty('--server-alert-height', `${height}px`);
+            document.documentElement.style.setProperty('--server-alert-height', '0px');
         },
 
         async fetchAlerts() {

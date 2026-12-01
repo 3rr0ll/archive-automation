@@ -19,6 +19,7 @@ use Google\Service\SiteVerification\SiteVerificationWebResourceResource;
 use Google\Service\SiteVerification\SiteVerificationWebResourceResourceSite;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -27,6 +28,10 @@ use Throwable;
 class GoogleSearchConsoleService
 {
     private const PROPERTY_LIMIT = 1000;
+
+    private const PROPERTY_LIMIT_CACHE_PREFIX = 'gsc_property_limit_status:';
+
+    private const PROPERTY_LIMIT_CACHE_TTL_SECONDS = 60;
 
     private const VERIFY_ATTEMPTS = 5;
 
@@ -560,6 +565,91 @@ class GoogleSearchConsoleService
             'domain_count' => count($domains),
             'property_count' => count($properties),
             'property_limit' => self::PROPERTY_LIMIT,
+        ];
+    }
+
+    /**
+     * Return the last cached property limit status for the active GSC account without hitting the API.
+     *
+     * @return array<string, mixed>
+     */
+    public function getCachedPropertyLimitStatus(): array
+    {
+        $account = $this->accounts->active();
+        if ($account === null) {
+            return $this->emptyPropertyLimitStatus();
+        }
+
+        $cached = Cache::get($this->propertyLimitCacheKey($account->id));
+
+        return is_array($cached) ? $cached : $this->emptyPropertyLimitStatus($account);
+    }
+
+    /**
+     * Check the active GSC account's property count (cached for 1 minute) to determine if it is full.
+     *
+     * @return array<string, mixed>
+     */
+    public function checkPropertyLimitStatus(bool $forceRefresh = false): array
+    {
+        $account = $this->accounts->active();
+        if ($account === null) {
+            return $this->emptyPropertyLimitStatus();
+        }
+
+        $cacheKey = $this->propertyLimitCacheKey($account->id);
+
+        if (! $forceRefresh) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        try {
+            $counts = $this->countProperties($account);
+        } catch (Throwable $exception) {
+            Log::warning('Failed to check GSC property limit status', [
+                'account_id' => $account->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return $this->emptyPropertyLimitStatus($account);
+        }
+
+        $status = [
+            'is_full' => $counts['property_count'] >= $counts['property_limit'],
+            'account_id' => $account->id,
+            'account_name' => $account->name,
+            'account_email' => $account->client_email,
+            'property_count' => $counts['property_count'],
+            'domain_count' => $counts['domain_count'],
+            'property_limit' => $counts['property_limit'],
+            'checked_at' => now()->toIso8601String(),
+        ];
+
+        Cache::put($cacheKey, $status, now()->addSeconds(self::PROPERTY_LIMIT_CACHE_TTL_SECONDS));
+
+        return $status;
+    }
+
+    private function propertyLimitCacheKey(int $accountId): string
+    {
+        return self::PROPERTY_LIMIT_CACHE_PREFIX.$accountId;
+    }
+
+    /** @return array<string, mixed> */
+    private function emptyPropertyLimitStatus(?GoogleSearchConsoleAccount $account = null): array
+    {
+        return [
+            'is_full' => false,
+            'account_id' => $account?->id,
+            'account_name' => $account?->name,
+            'account_email' => $account?->client_email,
+            'property_count' => null,
+            'domain_count' => null,
+            'property_limit' => self::PROPERTY_LIMIT,
+            'checked_at' => null,
         ];
     }
 
