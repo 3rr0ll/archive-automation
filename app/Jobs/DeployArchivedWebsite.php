@@ -35,6 +35,10 @@ class DeployArchivedWebsite implements ShouldQueue
         Log::shareContext($context);
 
         try {
+            if (app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeIfBlocked($this->deployment)) {
+                return;
+            }
+
             Log::info('Archive deployment job started.');
             $deploymentService->deploy($this->deployment);
             Log::info('Archive deployment job finished.');

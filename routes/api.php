@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/cloudflare/workers', [CloudflareController::class, 'changeWorkers']);
     Route::post('/cloudflare/workers/change', [CloudflareController::class, 'changeWorkers']);
     Route::post('/cloudflare/worker-routes', [CloudflareController::class, 'changeWorkers']);
+    Route::get('/cloudflare/worker-routes/alert', [CloudflareController::class, 'workerRouteAlert']);
     Route::get('/cloudflare/dns', [CloudflareController::class, 'dnsRecords']);
     Route::delete('/cloudflare/dns', [CloudflareController::class, 'deleteAllDns']);
     Route::post('/cloudflare/dns/setup-runcloud', [CloudflareController::class, 'setupRunCloudDns']);

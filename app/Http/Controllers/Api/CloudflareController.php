@@ -185,4 +185,15 @@ class CloudflareController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Return cached Cloudflare Worker route limit alert status.
+     */
+    public function workerRouteAlert(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            ...$this->workerService->getCachedWorkerRouteLimitStatus(),
+        ])->header('Cache-Control', 'no-store');
+    }
 }

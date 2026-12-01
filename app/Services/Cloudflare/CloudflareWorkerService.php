@@ -5,10 +5,15 @@ namespace App\Services\Cloudflare;
 use App\Models\EnvironmentVariable;
 use App\Services\Cache\ApplicationCache;
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class CloudflareWorkerService
 {
+    public const WORKER_ROUTE_LIMIT = 1000;
+
+    public const WORKER_ROUTE_ALERT_CACHE_KEY = 'cloudflare_worker_route_limit_status';
+
     // Default Worker script names
     public const WORKER_WWW_MAIN = 'all-scripts-worker-www';
 
@@ -396,7 +401,7 @@ class CloudflareWorkerService
      */
     public function getWorkerRoutes(string $zoneId): array
     {
-        return $this->cache->rememberCloudflareWorkerRoutes($zoneId, function () use ($zoneId): array {
+        $routes = $this->cache->rememberCloudflareWorkerRoutes($zoneId, function () use ($zoneId): array {
             $response = $this->client->client()->get("/zones/{$zoneId}/workers/routes");
 
             if (! $response->successful()) {
@@ -405,6 +410,10 @@ class CloudflareWorkerService
 
             return $response->json('result') ?? [];
         });
+
+        $this->recordZoneRouteCount($zoneId, count($routes));
+
+        return $routes;
     }
 
     /**
@@ -460,6 +469,73 @@ class CloudflareWorkerService
         $this->cache->forgetCloudflareWorkerRoutes($zoneId);
 
         return $response->json('result') ?? [];
+    }
+
+    public function getWorkerRouteLimit(): int
+    {
+        $configured = (int) $this->getEnvValue('CLOUDFLARE_WORKER_ROUTE_LIMIT', self::WORKER_ROUTE_LIMIT);
+
+        return $configured > 0 ? $configured : self::WORKER_ROUTE_LIMIT;
+    }
+
+    /**
+     * Record a zone's Worker route count in the global alert cache.
+     */
+    public function recordZoneRouteCount(string $zoneId, int $routeCount, ?string $zoneName = null): void
+    {
+        $limit = $this->getWorkerRouteLimit();
+        $current = Cache::get(self::WORKER_ROUTE_ALERT_CACHE_KEY);
+        $fullZones = is_array($current['full_zones'] ?? null) ? $current['full_zones'] : [];
+
+        // Remove any existing entry for this zone
+        $fullZones = array_values(array_filter(
+            $fullZones,
+            fn (array $item): bool => ($item['zone_id'] ?? null) !== $zoneId
+        ));
+
+        if ($routeCount >= $limit) {
+            $fullZones[] = [
+                'zone_id' => $zoneId,
+                'zone_name' => $zoneName ?? $zoneId,
+                'route_count' => $routeCount,
+                'route_limit' => $limit,
+            ];
+        }
+
+        Cache::forever(self::WORKER_ROUTE_ALERT_CACHE_KEY, [
+            'is_full' => ! empty($fullZones),
+            'full_zones' => $fullZones,
+            'route_limit' => $limit,
+            'checked_at' => now()->toIso8601String(),
+        ]);
+
+        if (! empty($fullZones)) {
+            $zoneLabel = $zoneName ?? $zoneId;
+            app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeAffectedDeployments(
+                "Queue frozen: Cloudflare Worker routes limit reached on {$zoneLabel} ({$routeCount}/{$limit}). Free up routes and manually redeploy from the logs page.",
+            );
+        }
+    }
+
+    /**
+     * Return the latest cached Cloudflare Worker route limit status.
+     *
+     * @return array<string, mixed>
+     */
+    public function getCachedWorkerRouteLimitStatus(): array
+    {
+        $cached = Cache::get(self::WORKER_ROUTE_ALERT_CACHE_KEY);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        return [
+            'is_full' => false,
+            'full_zones' => [],
+            'route_limit' => $this->getWorkerRouteLimit(),
+            'checked_at' => null,
+        ];
     }
 
     /**

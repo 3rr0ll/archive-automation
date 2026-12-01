@@ -630,6 +630,13 @@ class GoogleSearchConsoleService
 
         Cache::put($cacheKey, $status, now()->addSeconds(self::PROPERTY_LIMIT_CACHE_TTL_SECONDS));
 
+        if ($status['is_full']) {
+            $accountLabel = (string) ($account->client_email ?? $account->name ?? 'Active GSC Account');
+            app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeAffectedDeployments(
+                "Queue frozen: Google Search Console account ({$accountLabel}) is full ({$counts['property_count']}/{$counts['property_limit']} properties). Switch or free up an account and manually redeploy from the logs page.",
+            );
+        }
+
         return $status;
     }
 

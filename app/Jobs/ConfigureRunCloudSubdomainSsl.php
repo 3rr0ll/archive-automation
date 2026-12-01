@@ -53,6 +53,10 @@ class ConfigureRunCloudSubdomainSsl implements ShouldBeUnique, ShouldQueue
         Log::shareContext($context);
 
         try {
+            if (app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeIfBlocked($this->deployment)) {
+                return;
+            }
+
             $server = $this->deployment->server;
             $serverId = (int) ($server?->server_id ?? 0);
             $appId = (int) $this->deployment->runcloud_web_app_id;

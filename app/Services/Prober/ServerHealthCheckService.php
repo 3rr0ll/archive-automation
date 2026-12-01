@@ -73,6 +73,19 @@ class ServerHealthCheckService
 
         Cache::forever(self::CACHE_KEY, $payload);
 
+        if (! empty($downServers)) {
+            $guard = app(\App\Services\Deployment\DeploymentQueueGuardService::class);
+            foreach ($downServers as $downServer) {
+                $downServerId = (int) ($downServer['server_id'] ?? 0);
+                $downServerName = (string) ($downServer['server_name'] ?? "Server #{$downServerId}");
+                $downStatus = (string) ($downServer['down_status'] ?? 'down');
+                $guard->freezeAffectedDeployments(
+                    "Queue frozen: server {$downServerName} is currently down (HTTP {$downStatus}). Fix the server and manually redeploy from the logs page.",
+                    $downServerId,
+                );
+            }
+        }
+
         return $payload;
     }
 
