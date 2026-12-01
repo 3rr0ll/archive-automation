@@ -89,6 +89,7 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function (): void {
     Route::patch('/admin/google-search-console/accounts/{account}/activate', [GoogleSearchConsoleAccountController::class, 'activate']);
     Route::post('/admin/google-search-console/accounts/{account}/test', [GoogleSearchConsoleAccountController::class, 'test']);
     Route::delete('/admin/google-search-console/accounts/{account}', [GoogleSearchConsoleAccountController::class, 'destroy']);
+    Route::get('/admin/google-search-console/domains/count', [GoogleSearchConsoleAccountController::class, 'propertyCount']);
     Route::post('/admin/google-search-console/domains/add', [GoogleSearchConsoleController::class, 'addProperty']);
     Route::post('/admin/google-search-console/domains/register', [GoogleSearchConsoleController::class, 'registerDomain']);
     Route::post('/admin/google-search-console/domains/verify', [GoogleSearchConsoleController::class, 'verifyProperty']);
