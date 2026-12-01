@@ -93,6 +93,14 @@ class ServerHealthCheckService
         $domains = Deployment::query()
             ->where('server_id', $serverId)
             ->where('status', DeploymentStatus::Completed)
+            ->where(function ($query): void {
+                $query->whereNull('deployment_type')
+                    ->orWhere('deployment_type', '!=', 'redirect');
+            })
+            ->where(function ($query): void {
+                $query->whereNull('archive_source')
+                    ->orWhere('archive_source', '!=', 'redirect');
+            })
             ->whereNotNull('domain')
             ->where('domain', '!=', '')
             ->select('domain')
