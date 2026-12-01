@@ -248,6 +248,8 @@ class ArchiveDeploymentService
                 'message' => 'Archived website deployment completed.',
             ]);
 
+            $this->refreshQuotaAlertsAfterCompletion($deployment);
+
             return $deployment->refresh();
         } catch (Throwable $exception) {
             $deployment->refresh();
@@ -399,7 +401,38 @@ class ArchiveDeploymentService
             'message' => 'Redirect deployment completed successfully (RunCloud skipped, Cloudflare and Search Console configured).',
         ]);
 
+        $this->refreshQuotaAlertsAfterCompletion($deployment);
+
         return $deployment->refresh();
+    }
+
+    /**
+     * Refresh GSC property count and Cloudflare Worker route count right after a deployment completes.
+     */
+    private function refreshQuotaAlertsAfterCompletion(Deployment $deployment): void
+    {
+        if ($this->searchConsoleService->isEnabled()) {
+            try {
+                $this->searchConsoleService->checkPropertyLimitStatus(forceRefresh: true);
+            } catch (Throwable $exception) {
+                Log::warning('Post-deployment GSC property count check failed.', [
+                    'deployment_id' => $deployment->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        if (filled($deployment->domain)) {
+            try {
+                $this->cloudflareWorkerService->refreshZoneRouteCountForDomain((string) $deployment->domain);
+            } catch (Throwable $exception) {
+                Log::warning('Post-deployment Cloudflare Worker route count check failed.', [
+                    'deployment_id' => $deployment->id,
+                    'domain' => $deployment->domain,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
     }
 
     /**

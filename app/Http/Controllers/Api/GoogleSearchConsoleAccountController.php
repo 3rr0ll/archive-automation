@@ -63,6 +63,12 @@ class GoogleSearchConsoleAccountController extends Controller
     {
         $account = $this->accounts->activate($account, $request->user()?->id);
 
+        try {
+            $this->searchConsole->checkPropertyLimitStatus(forceRefresh: true);
+        } catch (Throwable) {
+            // Non-fatal: banner will refresh on next completed deployment
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Google service account activated.',
@@ -74,7 +80,7 @@ class GoogleSearchConsoleAccountController extends Controller
     {
         return response()->json([
             'success' => true,
-            ...$this->searchConsole->checkPropertyLimitStatus(),
+            ...$this->searchConsole->getCachedPropertyLimitStatus(),
         ])->header('Cache-Control', 'no-store');
     }
 

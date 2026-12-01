@@ -28,6 +28,7 @@ class AdminDeploymentIndexRequest extends FormRequest
             'archive_status' => ['sometimes', 'string', Rule::enum(ArchiveStatus::class)],
             'server_id' => ['sometimes', 'integer', 'exists:servers,server_id'],
             'deployment_type' => ['sometimes', Rule::in(['full', 'redirect'])],
+            'has_subfolders' => ['sometimes', 'boolean'],
             'search' => ['sometimes', 'string', 'max:255'],
             'current_step' => ['sometimes', 'string', 'max:255'],
             'date_from' => ['sometimes', 'date'],

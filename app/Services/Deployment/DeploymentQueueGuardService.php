@@ -73,7 +73,10 @@ class DeploymentQueueGuardService
     {
         $deployment->refresh();
 
-        if (in_array($deployment->status, [DeploymentStatus::Cancelled, DeploymentStatus::Completed, DeploymentStatus::Failed], true)) {
+        if (
+            in_array($deployment->status, [DeploymentStatus::Cancelled, DeploymentStatus::Completed, DeploymentStatus::Failed], true)
+            || $deployment->current_step === 'frozen'
+        ) {
             return true;
         }
 
@@ -93,7 +96,11 @@ class DeploymentQueueGuardService
     public function freezeAffectedDeployments(string $reason, ?int $serverId = null): int
     {
         $query = Deployment::query()
-            ->whereIn('status', [DeploymentStatus::Pending, DeploymentStatus::Processing]);
+            ->whereIn('status', [DeploymentStatus::Pending, DeploymentStatus::Processing])
+            ->where(function ($q): void {
+                $q->whereNull('current_step')
+                    ->orWhere('current_step', '!=', 'frozen');
+            });
 
         if ($serverId !== null) {
             $query->where('server_id', $serverId);
@@ -114,7 +121,7 @@ class DeploymentQueueGuardService
     {
         DB::transaction(function () use ($deployment, $reason): void {
             $deployment->update([
-                'status' => DeploymentStatus::Cancelled,
+                'status' => DeploymentStatus::Pending,
                 'current_step' => 'frozen',
             ]);
 

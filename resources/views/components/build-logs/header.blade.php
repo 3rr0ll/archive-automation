@@ -45,11 +45,11 @@
             <span>Edit files</span>
         </a>
 
-        <!-- Retry Button (if failed or completed) -->
+        <!-- Retry Button (if failed, completed, or frozen) -->
         <button type="button" 
                 @click="triggerRetry()"
                 :disabled="isRetrying"
-                x-show="deployment && (deployment.status === 'failed' || deployment.status === 'completed')"
+                x-show="deployment && (deployment.status === 'failed' || deployment.status === 'completed' || deployment.current_step === 'frozen')"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-zinc-900 hover:bg-zinc-800 dark:border dark:border-zinc-700/80 disabled:opacity-50 rounded-md transition cursor-pointer shadow-sm">
             <x-lucide-rotate-cw class="size-3.5" x-bind:class="isRetrying ? 'animate-spin' : ''" />
             <span x-text="isRetrying ? 'Retrying...' : 'Redeploy'"></span>
