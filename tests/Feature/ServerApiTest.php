@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Models\Deployment;
 use App\Models\Server;
 use App\Models\User;
+use App\Services\Sftp\SftpConnectionFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use Mockery;
+use phpseclib3\Net\SSH2;
 use Tests\TestCase;
 
 class ServerApiTest extends TestCase
@@ -110,98 +113,124 @@ class ServerApiTest extends TestCase
         ]);
     }
 
-    public function test_website_sync_imports_multiple_pages_and_skips_existing_apps_and_domains(): void
+    public function test_website_sync_imports_nginx_hostnames_once_without_runcloud_requests(): void
     {
-        Sleep::fake();
+        Http::fake([]);
         Http::preventStrayRequests();
-        config(['services.runcloud.api_token' => 'test-token']);
         $server = Server::factory()->create(['server_id' => 12345, 'is_active' => false]);
-        $existing = [
+        Deployment::create([
             'user_id' => $this->admin->id,
-            'server_id' => $server->server_id,
+            'domain' => 'WWW.EXISTING.TEST.',
+            'server_id' => null,
             'version' => 'non-www',
             'status' => 'completed',
-        ];
-        $existingApp = Deployment::create([...$existing, 'domain' => 'old.example.com', 'runcloud_web_app_id' => 1]);
-        Deployment::create([...$existing, 'domain' => 'WWW.EXISTING.TEST.', 'server_id' => null]);
-
-        $baseUrl = 'https://manage.runcloud.io/api/v3/servers/12345/webapps';
-        Http::fake([
-            "{$baseUrl}?page=1" => Http::response([
-                'data' => [
-                    ['id' => 1, 'name' => 'renamed'],
-                    ['id' => 2, 'name' => 'duplicate', 'domainName' => 'existing.test'],
-                    ['id' => 3, 'name' => 'first'],
-                    ['id' => 4, 'name' => 'empty'],
-                    ['id' => 5, 'name' => 'next-in-page', 'domainName' => 'next-in-page.test'],
-                ],
-                'meta' => ['pagination' => ['total_pages' => 2]],
-            ]),
-            "{$baseUrl}?page=2" => Http::response([
-                'data' => [['id' => 6, 'name' => 'last', 'primaryDomain' => ['name' => 'last.test']]],
-                'meta' => ['pagination' => ['total_pages' => 2]],
-            ]),
-            "{$baseUrl}/3/domains" => Http::response(['data' => [
-                ['name' => 'alias.test', 'type' => 'alias'],
-                ['name' => 'www.first.test', 'type' => 'primary'],
-            ]]),
-            "{$baseUrl}/4/domains" => Http::response(['data' => []]),
         ]);
+        $this->fakeSshHostnames($server, <<<'HOSTNAMES'
+            www.Example.test. example.test
+            "www.only-www.test" alias.test
+            existing.test _ localhost 192.0.2.55 *.example.test ~^dynamic.example.test$
+            another.test fifth.test sixth.test
+            HOSTNAMES, attempts: 2);
 
         $endpoint = "/api/servers/{$server->id}/sync-websites";
         $this->actingAs($this->admin, 'sanctum')->postJson($endpoint)
             ->assertOk()
-            ->assertJsonPath('data', ['imported' => 1, 'existing' => 2, 'unavailable' => 1, 'next' => ['page' => 1, 'offset' => 4]]);
-        $this->postJson($endpoint, ['page' => 1, 'offset' => 4])
+            ->assertJsonPath('data', ['imported' => 6, 'existing' => 1, 'unavailable' => 0, 'next' => null]);
+        $this->postJson($endpoint)
             ->assertOk()
-            ->assertJsonPath('data.next', ['page' => 2, 'offset' => 0]);
-        $this->postJson($endpoint, ['page' => 2])
-            ->assertOk()
-            ->assertJsonPath('data', ['imported' => 1, 'existing' => 0, 'unavailable' => 0, 'next' => null]);
-        $this->postJson($endpoint, ['page' => 2])
-            ->assertOk()
-            ->assertJsonPath('data.existing', 1);
+            ->assertJsonPath('data', ['imported' => 0, 'existing' => 7, 'unavailable' => 0, 'next' => null]);
 
-        $this->assertDatabaseCount('deployments', 5);
-        $this->assertDatabaseCount('deployment_logs', 3);
-        $this->assertSame('old.example.com', $existingApp->fresh()->domain);
+        $this->assertDatabaseCount('deployments', 7);
         $this->assertDatabaseHas('deployments', [
             'user_id' => $this->admin->id,
             'server_id' => $server->server_id,
-            'runcloud_web_app_id' => 3,
-            'runcloud_web_app_name' => 'first',
-            'domain' => 'first.test',
-            'version' => 'www',
+            'runcloud_web_app_id' => null,
+            'domain' => 'example.test',
+            'version' => 'non-www',
             'archive_source' => 'runcloud',
             'status' => 'completed',
         ]);
+        $this->assertDatabaseHas('deployments', ['domain' => 'only-www.test', 'version' => 'www']);
+        $this->getJson("/api/servers/{$server->id}/synced-domains")
+            ->assertOk()
+            ->assertJsonPath('total', 6);
         $this->actingAs($this->admin)->get('/dashboard')
             ->assertOk()
             ->assertViewHas('initialDeployments', fn (array $deployments): bool => collect($deployments)->contains(
-                fn (Deployment $deployment): bool => $deployment->domain === 'first.test' && $deployment->server?->is($server)
+                fn (Deployment $deployment): bool => $deployment->domain === 'example.test' && $deployment->server?->is($server)
             ));
+        Http::assertNothingSent();
     }
 
-    public function test_website_sync_reports_a_failed_lookup_without_saving_the_batch(): void
+    public function test_website_sync_reports_a_failed_ssh_command_with_502_without_importing_partial_output(): void
     {
-        Sleep::fake();
+        Http::fake([]);
         Http::preventStrayRequests();
-        config(['services.runcloud.api_token' => 'test-token']);
         $server = Server::factory()->create(['server_id' => 12345]);
-        $baseUrl = 'https://manage.runcloud.io/api/v3/servers/12345/webapps';
-        Http::fake([
-            "{$baseUrl}?page=1" => Http::response(['data' => [
-                ['id' => 1, 'name' => 'first', 'domainName' => 'first.test'],
-                ['id' => 2, 'name' => 'second'],
-            ]]),
-            "{$baseUrl}/2/domains" => Http::response([], 503),
-        ]);
+        $this->fakeSshHostnames($server, 'example.test', exitStatus: 1);
 
         $this->actingAs($this->admin, 'sanctum')->postJson("/api/servers/{$server->id}/sync-websites")
             ->assertStatus(502)
-            ->assertJsonPath('message', 'Could not finish syncing websites. Try again shortly.');
+            ->assertJsonPath('message', 'Could not sync websites over SSH. Check the server connection and NGINX configuration access.');
 
         $this->assertDatabaseEmpty('deployments');
+        Http::assertNothingSent();
+    }
+
+    public function test_ssh_sync_command_can_link_primary_domains_from_runcloud_listing_pages(): void
+    {
+        Http::preventStrayRequests();
+        Sleep::fake();
+        config(['services.runcloud.api_token' => 'test-token']);
+        $server = Server::factory()->create(['server_id' => 12345]);
+        $existing = Deployment::create([
+            'user_id' => $this->admin->id,
+            'domain' => 'example.test',
+            'server_id' => $server->server_id,
+            'runcloud_web_app_id' => null,
+            'version' => 'non-www',
+            'status' => 'completed',
+            'current_step' => 'runcloud_imported',
+        ]);
+        $this->fakeSshHostnames($server, 'example.test alias.test unmapped.test');
+        $baseUrl = 'https://manage.runcloud.io/api/v3/servers/12345/webapps';
+        Http::fake([
+            "{$baseUrl}?page=1" => Http::response([
+                'data' => [['id' => 1, 'name' => 'unmapped']],
+                'meta' => ['pagination' => ['total_pages' => 2]],
+            ]),
+            "{$baseUrl}?page=2" => Http::response([
+                'data' => [['id' => 2, 'name' => 'example-app', 'domains' => [
+                    ['name' => 'alias.test', 'type' => 'alias'],
+                    ['name' => 'www.example.test', 'type' => 'primary'],
+                ]]],
+                'meta' => ['pagination' => ['total_pages' => 2]],
+            ]),
+        ]);
+
+        $this->artisan('servers:sync-domains-ssh', ['--server' => $server->server_id, '--link-runcloud' => true])
+            ->expectsOutput('  1 RunCloud web app IDs linked.')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('deployments', [
+            'id' => $existing->id,
+            'runcloud_web_app_id' => 2,
+            'runcloud_web_app_name' => 'example-app',
+        ]);
+        $this->assertDatabaseHas('deployments', ['domain' => 'alias.test', 'runcloud_web_app_id' => null]);
+        $this->assertDatabaseHas('deployments', ['domain' => 'unmapped.test', 'runcloud_web_app_id' => null]);
+        Http::assertSentCount(2);
+    }
+
+    private function fakeSshHostnames(Server $server, string $output, int $attempts = 1, int $exitStatus = 0): void
+    {
+        $ssh = Mockery::mock(SSH2::class);
+        $ssh->shouldReceive('exec')->times($attempts)->andReturn($output);
+        $ssh->shouldReceive('isTimeout')->times($attempts)->andReturn(false);
+        $ssh->shouldReceive('getExitStatus')->times($attempts)->andReturn($exitStatus);
+        $ssh->shouldReceive('disconnect')->times($attempts);
+        $this->mock(SftpConnectionFactory::class)
+            ->shouldReceive('connectSsh')->with($server->ip_address, 10)->times($attempts)->andReturn($ssh);
     }
 
     public function test_admin_can_toggle_server_active_state(): void

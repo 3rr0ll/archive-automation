@@ -18,14 +18,16 @@ class SyncServerDomainsSshCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'servers:sync-domains-ssh {--server= : Optional RunCloud server_id to sync only one server}';
+    protected $signature = 'servers:sync-domains-ssh
+                            {--server= : RunCloud server ID to sync only one server}
+                            {--link-runcloud : Match app IDs using the RunCloud web app listing}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Sync all domains from monitored RunCloud servers via SSH (0 RunCloud API calls).';
+    protected $description = 'Sync domains from monitored RunCloud servers via SSH.';
 
     public function handle(ServerWebsiteSyncService $syncService): int
     {
@@ -52,17 +54,24 @@ class SyncServerDomainsSshCommand extends Command
             return self::SUCCESS;
         }
 
+        $linkRunCloud = (bool) $this->option('link-runcloud');
+        $failed = false;
+
         foreach ($servers as $server) {
             $this->line("Syncing {$server->name} ({$server->ip_address}) via SSH...");
 
             try {
-                $result = $syncService->sync($server, $user);
+                $result = $syncService->sync($server, $user, $linkRunCloud);
                 $this->info("  [OK] {$server->name}: {$result['imported']} imported, {$result['existing']} already existed.");
+                if ($linkRunCloud) {
+                    $this->line("  {$result['linked']} RunCloud web app IDs linked.");
+                }
             } catch (Throwable $e) {
+                $failed = true;
                 $this->error("  [FAIL] {$server->name}: {$e->getMessage()}");
             }
         }
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 }

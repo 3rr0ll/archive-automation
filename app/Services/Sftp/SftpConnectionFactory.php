@@ -38,7 +38,7 @@ class SftpConnectionFactory
         return $client;
     }
 
-    public function connectSsh(string $host): SSH2
+    public function connectSsh(string $host, ?int $timeout = null): SSH2
     {
         $username = (string) $this->getEnvironmentValue(
             'SFTP_USERNAME',
@@ -52,7 +52,7 @@ class SftpConnectionFactory
         $client = new SSH2(
             $host,
             (int) config('services.sftp.port', 22),
-            (int) config('services.sftp.timeout', 30),
+            $timeout ?? (int) config('services.sftp.timeout', 30),
         );
 
         $this->verifyHostKey($client);

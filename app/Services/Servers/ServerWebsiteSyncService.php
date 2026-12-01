@@ -13,109 +13,86 @@ use Illuminate\Support\Facades\DB;
 
 class ServerWebsiteSyncService
 {
-    private const DEFAULT_LIMIT = 5;
-
     public function __construct(
-        private RunCloudWebAppService $webApps
+        private NginxDomainDiscovery $discovery,
+        private RunCloudWebAppService $webApps,
     ) {}
 
-    /**
-     * Sync up to $limit new domains from RunCloud for a server (low API usage).
-     *
-     * @return array{imported: int, existing: int, unavailable: int, next: ?array{page: int, offset: int}}
-     */
-    public function sync(Server $server, User $user, int $page = 1, int $offset = 0, int $limit = self::DEFAULT_LIMIT): array
+    /** @return array{imported: int, existing: int, linked: int} */
+    public function sync(Server $server, User $user, bool $linkRunCloud = false): array
     {
-        $limit = max(1, min($limit, 20));
-        $listing = $this->webApps->getWebsiteSyncPage($server->server_id, $page);
-        $apps = array_slice($listing['apps'], $offset);
-        $counts = ['imported' => 0, 'existing' => 0, 'unavailable' => 0];
-        $websites = [];
+        $domains = [];
 
-        foreach ($apps as $app) {
-            if (count($websites) >= $limit) {
-                break;
-            }
-
-            $appId = (int) ($app['id'] ?? 0);
-            $name = $app['name'] ?? null;
-            if ($appId <= 0 || ! is_string($name) || blank($name)) {
-                $counts['unavailable']++;
+        foreach ($this->discovery->hostnames($server->ip_address) as $token) {
+            $hostname = $this->validHostname(trim($token, "\"'"));
+            if ($hostname === null) {
                 continue;
             }
 
-            if ($this->webAppExists($server, $appId)) {
-                $counts['existing']++;
-                continue;
+            $domain = $this->webApps->normalizeDomain($hostname);
+            if (! isset($domains[$domain]) || $domain === $hostname) {
+                $domains[$domain] = $hostname;
             }
-
-            $domains = $this->websiteDomains($server, $appId, $app);
-            if ($domains === []) {
-                $counts['unavailable']++;
-                continue;
-            }
-
-            $websites[] = ['id' => $appId, 'name' => $name, 'domains' => $domains];
         }
 
-        if ($websites !== []) {
-            $imported = Cache::lock('runcloud:website-import', 30)->block(2, fn (): int => DB::transaction(
-                fn (): int => $this->importWebsites($server, $user, $websites)
-            ));
-            $counts['imported'] += $imported;
-            $counts['existing'] += count($websites) - $imported;
+        if ($domains === []) {
+            return ['imported' => 0, 'existing' => 0, 'linked' => 0];
         }
 
-        return [
-            ...$counts,
-            'next' => null,
-        ];
+        $webApps = $linkRunCloud ? $this->listedWebApps($server, $domains) : [];
+
+        return Cache::lock('runcloud:website-import', 30)->block(2, fn (): array => DB::transaction(
+            fn (): array => $this->importWebsites($server, $user, $domains, $webApps)
+        ));
     }
 
     /**
-     * @param  array<string, mixed>  $app
-     * @return list<string>
+     * @param  array<string, string>  $domains
+     * @return array<string, array{id: int, name: string}>
      */
-    private function websiteDomains(Server $server, int $appId, array $app): array
+    private function listedWebApps(Server $server, array $domains): array
     {
-        $rawDomains = $app['domains'] ?? [];
+        $matches = [];
+        $page = 1;
 
-        $candidates = [
-            data_get($app, 'primaryDomain.name'),
-            data_get($app, 'primary_domain.name'),
-            is_string($app['primary_domain'] ?? null) ? $app['primary_domain'] : null,
-            $app['domainName'] ?? null,
-            $app['domain_name'] ?? null,
-            is_string($app['domain'] ?? null) ? $app['domain'] : null,
-        ];
+        do {
+            $listing = $this->webApps->getWebsiteSyncPage($server->server_id, $page);
 
-        $hasInline = collect($candidates)->map($this->validHostname(...))->filter()->isNotEmpty();
-
-        if (empty($rawDomains) && ! $hasInline) {
-            $rawDomains = $this->webApps->getWebsiteSyncDomains($server->server_id, $appId);
-        }
-
-        $domains = collect($rawDomains)
-            ->map(function (mixed $domain): ?array {
-                if (is_array($domain)) {
-                    return [
-                        'name' => $domain['name'] ?? $domain['domainName'] ?? $domain['domain'] ?? null,
-                        'is_primary' => ($domain['type'] ?? null) === 'primary',
-                    ];
+            foreach ($listing['apps'] as $app) {
+                $id = (int) ($app['id'] ?? 0);
+                $name = $app['name'] ?? null;
+                if ($id <= 0 || ! is_string($name) || blank($name)) {
+                    continue;
                 }
 
-                return is_string($domain) ? ['name' => $domain, 'is_primary' => false] : null;
-            })
-            ->filter()
-            ->sortByDesc('is_primary')
-            ->pluck('name');
+                $primary = collect($app['domains'] ?? [])->first(
+                    fn (mixed $domain): bool => is_array($domain) && ($domain['type'] ?? null) === 'primary'
+                );
+                $hostname = collect([
+                    data_get($app, 'primaryDomain.name'),
+                    $app['primaryDomain'] ?? null,
+                    data_get($app, 'primary_domain.name'),
+                    $app['primary_domain'] ?? null,
+                    $primary['name'] ?? $primary['domainName'] ?? $primary['domain'] ?? null,
+                    $app['domainName'] ?? $app['domain_name'] ?? $app['domain'] ?? null,
+                ])->map($this->validHostname(...))->first(fn (?string $candidate): bool => $candidate !== null);
 
-        return collect($candidates)
-            ->merge($domains)
-            ->map($this->validHostname(...))
-            ->filter()
-            ->unique()
-            ->values()
+                if ($hostname === null) {
+                    continue;
+                }
+
+                $domain = $this->webApps->normalizeDomain($hostname);
+                if (isset($domains[$domain])) {
+                    $matches[$domain][$id] = ['id' => $id, 'name' => $name];
+                }
+            }
+
+            $page = $listing['next_page'];
+        } while ($page !== null);
+
+        return collect($matches)
+            ->filter(fn (array $apps): bool => count($apps) === 1)
+            ->map(fn (array $apps): array => reset($apps))
             ->all();
     }
 
@@ -125,49 +102,80 @@ class ServerWebsiteSyncService
             return null;
         }
 
-        $domain = strtolower(rtrim(trim($value), '.'));
+        $hostname = strtolower(rtrim(trim($value), '.'));
+        $domain = $this->webApps->normalizeDomain($hostname);
 
-        return str_contains($domain, '.') && filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
-            ? $domain
-            : null;
+        return str_contains($domain, '.')
+            && ! filter_var($domain, FILTER_VALIDATE_IP)
+            && filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+                ? $hostname
+                : null;
     }
 
-    private function webAppExists(Server $server, int $appId): bool
+    /**
+     * @param  array<string, string>  $domains
+     * @param  array<string, array{id: int, name: string}>  $webApps
+     * @return array{imported: int, existing: int, linked: int}
+     */
+    private function importWebsites(Server $server, User $user, array $domains, array $webApps): array
     {
-        return $server->deployments()->where('runcloud_web_app_id', $appId)->exists();
-    }
+        $counts = ['imported' => 0, 'existing' => 0, 'linked' => 0];
+        $linkedIds = $webApps === [] ? [] : $server->deployments()
+            ->whereNotNull('runcloud_web_app_id')
+            ->pluck('runcloud_web_app_id')
+            ->flip()
+            ->all();
 
-    /** @param list<array{id: int, name: string, domains: list<string>}> $websites */
-    private function importWebsites(Server $server, User $user, array $websites): int
-    {
-        $imported = 0;
-
-        foreach ($websites as $website) {
-            $domainVariants = collect($website['domains'])
-                ->map(fn (string $domain): string => $this->webApps->normalizeDomain($domain))
+        foreach (array_chunk($domains, 200, preserve_keys: true) as $batch) {
+            $variants = collect(array_keys($batch))
                 ->flatMap(fn (string $domain): array => [$domain, "{$domain}.", "www.{$domain}", "www.{$domain}."])
-                ->unique()
                 ->all();
+            $existing = Deployment::query()
+                ->whereIn(DB::raw('LOWER(TRIM(domain))'), $variants)
+                ->get(['id', 'server_id', 'domain', 'current_step', 'runcloud_web_app_id'])
+                ->groupBy(fn (Deployment $deployment): string => $this->webApps->normalizeDomain(rtrim(trim($deployment->domain), '.')));
 
-            if ($this->webAppExists($server, $website['id'])
-                || Deployment::query()->whereIn(DB::raw('LOWER(TRIM(domain))'), $domainVariants)->exists()) {
-                continue;
+            foreach ($batch as $domain => $hostname) {
+                $records = $existing->get($domain);
+                $app = $webApps[$domain] ?? null;
+                $metadata = [];
+                if ($app !== null && ! isset($linkedIds[$app['id']])) {
+                    $metadata = [
+                        'runcloud_web_app_id' => $app['id'],
+                        'runcloud_web_app_name' => $app['name'],
+                    ];
+                }
+
+                if ($records === null) {
+                    $server->deployments()->create([
+                        ...$metadata,
+                        'user_id' => $user->getKey(),
+                        'domain' => $domain,
+                        'version' => str_starts_with($hostname, 'www.') ? DomainVersion::Www : DomainVersion::NonWww,
+                        'archive_source' => 'runcloud',
+                        'status' => DeploymentStatus::Completed,
+                        'current_step' => 'runcloud_imported',
+                    ]);
+                    $counts['imported']++;
+                } else {
+                    $counts['existing']++;
+                    $record = $records->count() === 1 ? $records->first() : null;
+
+                    if ($metadata === [] || $record === null || (int) $record->server_id !== $server->server_id
+                        || $record->current_step !== 'runcloud_imported' || $record->runcloud_web_app_id !== null) {
+                        continue;
+                    }
+
+                    $record->update($metadata);
+                }
+
+                if ($metadata !== []) {
+                    $linkedIds[$app['id']] = true;
+                    $counts['linked']++;
+                }
             }
-
-            $hostname = $website['domains'][0];
-            $server->deployments()->create([
-                'user_id' => $user->getKey(),
-                'domain' => $this->webApps->normalizeDomain($hostname),
-                'version' => str_starts_with($hostname, 'www.') ? DomainVersion::Www : DomainVersion::NonWww,
-                'runcloud_web_app_id' => $website['id'],
-                'runcloud_web_app_name' => $website['name'],
-                'archive_source' => 'runcloud',
-                'status' => DeploymentStatus::Completed,
-                'current_step' => 'runcloud_imported',
-            ]);
-            $imported++;
         }
 
-        return $imported;
+        return $counts;
     }
 }

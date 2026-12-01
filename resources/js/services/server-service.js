@@ -22,8 +22,8 @@ export async function syncServers() {
     return res;
 }
 
-export function syncServerWebsites(id, cursor) {
-    return api.post(`/servers/${id}/sync-websites`, cursor);
+export function syncServerWebsites(id) {
+    return api.post(`/servers/${id}/sync-websites`);
 }
 
 export async function toggleServerActive(id, isActive = null) {
