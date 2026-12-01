@@ -36,6 +36,10 @@ class CreateRunCloudWebApp implements ShouldQueue
         Log::shareContext($context);
 
         try {
+            if (app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeIfBlocked($this->deployment)) {
+                return;
+            }
+
             Log::info('RunCloud web application job started.');
             ($apiUsageContext ?? app(ApiUsageContext::class))->forDeployment(
                 (int) $this->deployment->getKey(),

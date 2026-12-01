@@ -87,6 +87,7 @@
     <div class="fixed top-3 inset-x-0 z-[60] flex flex-col items-center gap-2 px-4 pointer-events-none" data-global-alert-stack>
         <x-global.server-down-alert />
         <x-global.gsc-property-full-alert />
+        <x-global.cloudflare-worker-full-alert />
     </div>
 
     <x-global.confirmation-modal />

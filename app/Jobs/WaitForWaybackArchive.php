@@ -34,6 +34,10 @@ class WaitForWaybackArchive implements ShouldQueue
         Log::shareContext($context);
 
         try {
+            if (app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeIfBlocked($this->deployment)) {
+                return;
+            }
+
             ($apiUsageContext ?? app(ApiUsageContext::class))->forDeployment(
                 (int) $this->deployment->getKey(),
                 fn () => $this->handlePolling($archiveService),
