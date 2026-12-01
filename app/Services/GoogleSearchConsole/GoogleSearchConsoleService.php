@@ -11,6 +11,7 @@ use App\Services\Http\ExternalHttpClient;
 use Google\Client as GoogleClient;
 use Google\Service\Exception as GoogleServiceException;
 use Google\Service\SearchConsole;
+use Google\Service\SearchConsole\WmxSite;
 use Google\Service\SiteVerification;
 use Google\Service\SiteVerification\SiteVerificationWebResourceGettokenRequest;
 use Google\Service\SiteVerification\SiteVerificationWebResourceGettokenRequestSite;
@@ -25,6 +26,8 @@ use Throwable;
 
 class GoogleSearchConsoleService
 {
+    private const PROPERTY_LIMIT = 1000;
+
     private const VERIFY_ATTEMPTS = 5;
 
     private const VERIFY_DELAY_SECONDS = 30;
@@ -541,26 +544,36 @@ class GoogleSearchConsoleService
      */
     public function testAccount(GoogleSearchConsoleAccount $account): array
     {
-        $startedAt = microtime(true);
+        return [
+            'accessible_properties' => count($this->listProperties($account, 'test account connection')),
+            'account_email' => $account->client_email,
+        ];
+    }
 
-        try {
-            $response = (new SearchConsole($this->buildClientFromAccount($account)))
-                ->sites
-                ->listSites();
-            $this->recordUsage('test account connection', 200, true, $startedAt);
+    /** @return array{domain_count: int, property_count: int, property_limit: int} */
+    public function countProperties(GoogleSearchConsoleAccount $account): array
+    {
+        $properties = $this->listProperties($account, 'list properties');
+        $domains = array_filter($properties, fn (WmxSite $property): bool => str_starts_with((string) $property->getSiteUrl(), 'sc-domain:'));
 
-            return [
-                'accessible_properties' => count($response->getSiteEntry() ?? []),
-                'account_email' => $account->client_email,
-            ];
-        } catch (GoogleServiceException $exception) {
-            $this->recordUsage('test account connection', (int) $exception->getCode(), false, $startedAt);
-            $this->fail('test account connection', $account->client_email, $exception);
-        } catch (Throwable $exception) {
-            $this->recordUsage('test account connection', 0, false, $startedAt);
+        return [
+            'domain_count' => count($domains),
+            'property_count' => count($properties),
+            'property_limit' => self::PROPERTY_LIMIT,
+        ];
+    }
 
-            throw $exception;
-        }
+    /** @return WmxSite[] */
+    private function listProperties(GoogleSearchConsoleAccount $account, string $operation): array
+    {
+        $response = $this->call(
+            $operation,
+            $account->client_email,
+            fn () => (new SearchConsole($this->buildClientFromAccount($account)))->sites->listSites(),
+            method: 'GET',
+        );
+
+        return $response->getSiteEntry() ?? [];
     }
 
     private function client(): GoogleClient
@@ -733,31 +746,31 @@ class GoogleSearchConsoleService
      * @param  callable(): T  $callback
      * @return T
      */
-    private function call(string $operation, string $domain, callable $callback): mixed
+    private function call(string $operation, string $domain, callable $callback, string $method = 'POST'): mixed
     {
         $startedAt = microtime(true);
 
         try {
             $result = $callback();
-            $this->recordUsage($operation, 200, true, $startedAt);
+            $this->recordUsage($operation, 200, true, $startedAt, $method);
 
             return $result;
         } catch (GoogleServiceException $exception) {
-            $this->recordUsage($operation, (int) $exception->getCode(), false, $startedAt);
+            $this->recordUsage($operation, (int) $exception->getCode(), false, $startedAt, $method);
             $this->fail($operation, $domain, $exception);
         } catch (Throwable $exception) {
-            $this->recordUsage($operation, 0, false, $startedAt);
+            $this->recordUsage($operation, 0, false, $startedAt, $method);
 
             throw $exception;
         }
     }
 
-    private function recordUsage(string $operation, int $statusCode, bool $successful, float $startedAt): void
+    private function recordUsage(string $operation, int $statusCode, bool $successful, float $startedAt, string $method = 'POST'): void
     {
         $this->usageRecorder->record(
             provider: 'google_search_console',
             operation: $operation,
-            method: 'POST',
+            method: $method,
             endpoint: 'https://googleapis.com/'.str_replace(' ', '-', $operation),
             statusCode: $statusCode > 0 ? $statusCode : null,
             successful: $successful,

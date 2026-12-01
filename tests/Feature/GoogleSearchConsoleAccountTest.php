@@ -4,8 +4,21 @@ namespace Tests\Feature;
 
 use App\Models\GoogleSearchConsoleAccount;
 use App\Models\User;
+use App\Services\ApiUsage\ApiUsageRecorder;
+use App\Services\Cloudflare\CloudflareDnsService;
+use App\Services\GoogleSearchConsole\GoogleSearchConsoleAccountService;
+use App\Services\GoogleSearchConsole\GoogleSearchConsoleService;
+use App\Services\Http\ExternalHttpClient;
+use Google\Client as GoogleClient;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Mockery;
+use Mockery\MockInterface;
+use Psr\Http\Message\RequestInterface;
 use Tests\TestCase;
 
 class GoogleSearchConsoleAccountTest extends TestCase
@@ -72,6 +85,94 @@ class GoogleSearchConsoleAccountTest extends TestCase
             ->assertJsonValidationErrors('credentials_json');
     }
 
+    public function test_property_count_follows_the_active_account_after_a_switch(): void
+    {
+        $first = $this->createAccount('First', 'first@example.iam.gserviceaccount.com', true);
+        $second = $this->createAccount('Second', 'second@example.iam.gserviceaccount.com', false);
+        $service = $this->mockGoogleClientBuilder();
+        $service->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($first))
+            ->andReturn($this->googleClientWithSitesResponse([
+                'siteEntry' => [
+                    ['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner'],
+                    ['siteUrl' => 'sc-domain:example.net', 'permissionLevel' => 'siteFullUser'],
+                    ['siteUrl' => 'https://example.com/', 'permissionLevel' => 'siteOwner'],
+                ],
+            ]));
+        $service->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($second))
+            ->andReturn($this->googleClientWithSitesResponse([]));
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/admin/google-search-console/domains/count')
+            ->assertOk()
+            ->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertExactJson([
+                'success' => true,
+                'data' => [
+                    'account_id' => $first->id,
+                    'account_email' => $first->client_email,
+                    'domain_count' => 2,
+                    'property_count' => 3,
+                    'property_limit' => 1000,
+                ],
+            ]);
+
+        $this->patchJson("/api/admin/google-search-console/accounts/{$second->id}/activate")->assertOk();
+
+        $this->getJson('/api/admin/google-search-console/domains/count')
+            ->assertOk()
+            ->assertJsonPath('data.account_id', $second->id)
+            ->assertJsonPath('data.account_email', $second->client_email)
+            ->assertJsonPath('data.domain_count', 0)
+            ->assertJsonPath('data.property_count', 0);
+    }
+
+    public function test_property_count_returns_404_without_an_active_account(): void
+    {
+        $this->createAccount('Inactive', 'inactive@example.iam.gserviceaccount.com', false);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/admin/google-search-console/domains/count')
+            ->assertNotFound()
+            ->assertExactJson([
+                'success' => false,
+                'message' => 'No active Google Search Console account. Activate an account first.',
+            ]);
+    }
+
+    public function test_property_count_returns_502_when_google_rejects_the_request(): void
+    {
+        $active = $this->createAccount('Active', 'active@example.iam.gserviceaccount.com', true);
+        $this->mockGoogleClientBuilder()
+            ->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($active))
+            ->andReturn($this->googleClientWithSitesResponse([
+                'error' => ['code' => 403, 'message' => 'Permission denied'],
+            ], 403));
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/admin/google-search-console/domains/count')
+            ->assertStatus(502)
+            ->assertExactJson([
+                'success' => false,
+                'message' => 'Unable to retrieve property counts from Google Search Console.',
+            ]);
+
+        $this->assertDatabaseHas('api_usage_records', [
+            'provider' => 'google_search_console',
+            'operation' => 'list properties',
+            'method' => 'GET',
+            'status_code' => 403,
+            'successful' => false,
+        ]);
+    }
+
+    public function test_property_count_returns_401_for_an_unauthenticated_request(): void
+    {
+        $this->getJson('/api/admin/google-search-console/domains/count')->assertUnauthorized();
+    }
+
     public function test_regular_users_cannot_manage_google_accounts_or_domains(): void
     {
         $user = User::factory()->create(['role' => 'user']);
@@ -85,6 +186,40 @@ class GoogleSearchConsoleAccountTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/admin/google-search-console/domains/register', ['domain' => 'example.com'])
             ->assertForbidden();
+        $this->getJson('/api/admin/google-search-console/domains/count')->assertForbidden();
+    }
+
+    private function mockGoogleClientBuilder(): MockInterface
+    {
+        $service = Mockery::mock(GoogleSearchConsoleService::class, [
+            app(CloudflareDnsService::class),
+            app(ApiUsageRecorder::class),
+            app(GoogleSearchConsoleAccountService::class),
+            app(ExternalHttpClient::class),
+        ])->makePartial();
+
+        $this->instance(GoogleSearchConsoleService::class, $service);
+
+        return $service;
+    }
+
+    /** @param array<string, mixed> $body */
+    private function googleClientWithSitesResponse(array $body, int $status = 200): GoogleClient
+    {
+        $handler = new MockHandler([
+            function (RequestInterface $request) use ($body, $status): Response {
+                $this->assertSame('GET', $request->getMethod());
+                $this->assertSame('searchconsole.googleapis.com', $request->getUri()->getHost());
+                $this->assertSame('/webmasters/v3/sites', $request->getUri()->getPath());
+
+                return new Response($status, ['Content-Type' => 'application/json'], json_encode((object) $body, JSON_THROW_ON_ERROR));
+            },
+        ]);
+
+        $client = new GoogleClient;
+        $client->setHttpClient(new Client(['handler' => HandlerStack::create($handler)]));
+
+        return $client;
     }
 
     private function createAccount(string $name, string $email, bool $active): GoogleSearchConsoleAccount

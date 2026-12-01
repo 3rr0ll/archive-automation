@@ -70,6 +70,37 @@ class GoogleSearchConsoleAccountController extends Controller
         ]);
     }
 
+    public function propertyCount(): JsonResponse
+    {
+        $account = $this->accounts->active();
+        if ($account === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No active Google Search Console account. Activate an account first.',
+            ], 404)->header('Cache-Control', 'no-store');
+        }
+
+        try {
+            $counts = $this->searchConsole->countProperties($account);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to retrieve property counts from Google Search Console.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'account_id' => $account->id,
+                'account_email' => $account->client_email,
+                ...$counts,
+            ],
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function test(GoogleSearchConsoleAccount $account): JsonResponse
     {
         try {
