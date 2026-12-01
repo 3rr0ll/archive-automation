@@ -30,6 +30,7 @@ class ServerHealthCheckService
         323603 => 'PBNLogin2',
         345818 => 'PBNLogin3',
         325198 => 'Recovery',
+        344845 => 'DEV SERVER',
     ];
 
     public function __construct(

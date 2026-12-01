@@ -70,6 +70,14 @@ class GoogleSearchConsoleAccountController extends Controller
         ]);
     }
 
+    public function propertyLimitAlert(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            ...$this->searchConsole->checkPropertyLimitStatus(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function propertyCount(): JsonResponse
     {
         $account = $this->accounts->active();

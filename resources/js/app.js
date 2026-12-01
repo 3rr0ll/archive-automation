@@ -13,6 +13,7 @@ import { deploymentFilesPage } from './components/deployment-files.js';
 import { googleSearchConsolePage } from './components/google-search-console.js';
 import { bulkDeletePage } from './components/bulk-delete.js';
 import { serverDownAlert } from './components/server-down-alert.js';
+import { gscPropertyFullAlert } from './components/gsc-property-full-alert.js';
 import { confirmationModal } from './components/confirmation-modal.js';
 import { toastManager } from './components/toast.js';
 
@@ -30,6 +31,7 @@ Alpine.data('deploymentFilesPage', deploymentFilesPage);
 Alpine.data('googleSearchConsolePage', googleSearchConsolePage);
 Alpine.data('bulkDeletePage', bulkDeletePage);
 Alpine.data('serverDownAlert', serverDownAlert);
+Alpine.data('gscPropertyFullAlert', gscPropertyFullAlert);
 Alpine.data('confirmationModal', confirmationModal);
 Alpine.data('toastManager', toastManager);
 
