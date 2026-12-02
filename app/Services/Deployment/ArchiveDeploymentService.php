@@ -254,6 +254,10 @@ class ArchiveDeploymentService
         } catch (Throwable $exception) {
             $deployment->refresh();
 
+            if ($deployment->current_step === 'frozen') {
+                return $deployment;
+            }
+
             Log::error('Archived website deployment failed.', [
                 'deployment_id' => $deployment->id,
                 'domain' => $deployment->domain,
