@@ -435,9 +435,12 @@ class CloudflareWorkerService
         $response = $this->client->client()->post("/zones/{$zoneId}/workers/routes", $payload);
 
         if (! $response->successful()) {
+            $this->detectAndRecordWorkerLimitError($script, $response->body());
             $this->client->handleApiError("Failed to create worker route [{$pattern}] for script [{$script}]", $response);
         }
 
+        $this->clearWorkerScriptLimitAlert($script);
+        $this->trackRoutedZoneForScript($script, $zoneId);
         $this->cache->forgetCloudflareWorkerRoutes($zoneId);
 
         return $response->json('result') ?? [];
@@ -463,9 +466,12 @@ class CloudflareWorkerService
         $response = $this->client->client()->put("/zones/{$zoneId}/workers/routes/{$routeId}", $payload);
 
         if (! $response->successful()) {
+            $this->detectAndRecordWorkerLimitError($script, $response->body());
             $this->client->handleApiError("Failed to update worker route [{$routeId}] to script [{$script}]", $response);
         }
 
+        $this->clearWorkerScriptLimitAlert($script);
+        $this->trackRoutedZoneForScript($script, $zoneId);
         $this->cache->forgetCloudflareWorkerRoutes($zoneId);
 
         return $response->json('result') ?? [];
@@ -476,6 +482,61 @@ class CloudflareWorkerService
         $configured = (int) $this->getEnvValue('CLOUDFLARE_WORKER_ROUTE_LIMIT', self::WORKER_ROUTE_LIMIT);
 
         return $configured > 0 ? $configured : self::WORKER_ROUTE_LIMIT;
+    }
+
+    /**
+     * Detect Cloudflare's "exceeded the limit of 1000 zones with routes to this Worker" API error
+     * and immediately trigger the alert banner and freeze the deployment queue.
+     */
+    private function detectAndRecordWorkerLimitError(string $script, string $responseBody): void
+    {
+        $isWorkerLimitError = str_contains($responseBody, 'number-of-routed-zones-per-worker')
+            || str_contains($responseBody, 'zones with routes to this Worker')
+            || (str_contains($responseBody, 'exceeded the limit') && str_contains($responseBody, 'Worker'));
+
+        if (! $isWorkerLimitError) {
+            return;
+        }
+
+        $limit = $this->getWorkerRouteLimit();
+        $this->recordZoneRouteCount($script, $limit, $script);
+    }
+
+    /**
+     * Track unique zone IDs routed to a Worker script so the banner and queue freeze
+     * trigger right at the 1000/1000 limit (before the 1001st attempt).
+     */
+    private function trackRoutedZoneForScript(string $script, string $zoneId): void
+    {
+        $key = 'cloudflare_worker_routed_zones:'.$script;
+        $zones = Cache::get($key);
+        $zones = is_array($zones) ? $zones : [];
+
+        if (! in_array($zoneId, $zones, true)) {
+            $zones[] = $zoneId;
+            Cache::forever($key, $zones);
+        }
+
+        $limit = $this->getWorkerRouteLimit();
+        if (count($zones) >= $limit) {
+            $this->recordZoneRouteCount($script, count($zones), $script);
+        }
+    }
+
+    /**
+     * Clear a Worker script from the full alert cache once route creation/update succeeds again.
+     */
+    private function clearWorkerScriptLimitAlert(string $script): void
+    {
+        $current = Cache::get(self::WORKER_ROUTE_ALERT_CACHE_KEY);
+        $fullZones = is_array($current['full_zones'] ?? null) ? $current['full_zones'] : [];
+
+        $hasScript = collect($fullZones)->contains(fn (array $item): bool => ($item['zone_id'] ?? null) === $script);
+        if (! $hasScript) {
+            return;
+        }
+
+        $this->recordZoneRouteCount($script, 0, $script);
     }
 
     /**
@@ -529,7 +590,23 @@ class CloudflareWorkerService
     }
 
     /**
-     * Return the latest cached Cloudflare Worker route limit status.
+     * Return the 4 currently active Worker script names from EnvironmentVariable / .env.
+     *
+     * @return list<string>
+     */
+    public function getActiveWorkerScripts(): array
+    {
+        return array_values(array_unique(array_filter([
+            (string) $this->getEnvValue('CLOUDFLARE_WORKER_WWW_MAIN', self::WORKER_WWW_MAIN),
+            (string) $this->getEnvValue('CLOUDFLARE_WORKER_WWW_REDIRECT', self::WORKER_WWW_REDIRECT),
+            (string) $this->getEnvValue('CLOUDFLARE_WORKER_ROOT_MAIN', self::WORKER_ROOT_MAIN),
+            (string) $this->getEnvValue('CLOUDFLARE_WORKER_ROOT_REDIRECT', self::WORKER_ROOT_REDIRECT),
+        ])));
+    }
+
+    /**
+     * Return the latest cached Cloudflare Worker route limit status,
+     * filtered to only currently active Worker scripts from EnvironmentVariable / .env.
      *
      * @return array<string, mixed>
      */
@@ -538,7 +615,18 @@ class CloudflareWorkerService
         $cached = Cache::get(self::WORKER_ROUTE_ALERT_CACHE_KEY);
 
         if (is_array($cached)) {
-            return $cached;
+            $activeScripts = $this->getActiveWorkerScripts();
+            $fullZones = is_array($cached['full_zones'] ?? null) ? $cached['full_zones'] : [];
+            $filtered = array_values(array_filter(
+                $fullZones,
+                fn (array $item): bool => in_array((string) ($item['zone_id'] ?? ''), $activeScripts, true)
+            ));
+
+            return [
+                ...$cached,
+                'is_full' => ! empty($filtered),
+                'full_zones' => $filtered,
+            ];
         }
 
         return [
