@@ -2,8 +2,11 @@
 
 namespace App\Services\Deployment;
 
+use App\Models\Deployment;
+use App\Services\RunCloud\RunCloudWebAppService;
 use App\Services\Sftp\SftpFileService;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Throwable;
 
 class SubdomainHtaccessService
@@ -18,7 +21,31 @@ class SubdomainHtaccessService
 
     public function __construct(
         private SftpFileService $sftpFileService,
+        private RunCloudWebAppService $runCloudWebAppService,
     ) {}
+
+    /** @return array{host: string, htaccess_path: string} */
+    public function resolveTarget(Deployment $deployment): array
+    {
+        $host = $deployment->server?->ip_address;
+        if (blank($host)) {
+            throw new BadRequestHttpException('The deployment server IP address is not configured.');
+        }
+
+        $webAppName = $deployment->runcloud_web_app_name
+            ?: $this->runCloudWebAppService->generateWebAppName($deployment->domain);
+
+        if (! is_string($webAppName) || preg_match('/^[a-zA-Z0-9_-]+$/', $webAppName) !== 1) {
+            throw new BadRequestHttpException('A valid RunCloud web application name could not be resolved.');
+        }
+
+        $webAppsRoot = rtrim((string) config('services.sftp.webapps_root', '/home/runcloud/webapps'), '/');
+
+        return [
+            'host' => $host,
+            'htaccess_path' => "{$webAppsRoot}/{$webAppName}/public_html/.htaccess",
+        ];
+    }
 
     /**
      * Inspect remote .htaccess file to determine existence, closing </IfModule>, and currently configured subdomains.

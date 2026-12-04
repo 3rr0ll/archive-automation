@@ -6,10 +6,13 @@ use App\Models\Deployment;
 use App\Services\ApiUsage\ApiUsageContext;
 use App\Services\Cloudflare\CloudflareClient;
 use App\Services\Cloudflare\CloudflareDnsService;
+use App\Services\Deployment\DeploymentQueueGuardService;
 use App\Services\RunCloud\RunCloudSslService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -18,7 +21,9 @@ class ConfigureRunCloudSubdomainSsl implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
 
     public int $timeout = 120;
 
@@ -31,7 +36,19 @@ class ConfigureRunCloudSubdomainSsl implements ShouldBeUnique, ShouldQueue
         public Deployment $deployment,
         public string $subdomain,
         public ?int $domainId = null,
-    ) {}
+    ) {
+        $this->onQueue(ApplySubdomainRecovery::QUEUE);
+    }
+
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        if ($this->job instanceof SyncJob) {
+            return [];
+        }
+
+        return [(new WithoutOverlapping(ApplySubdomainRecovery::QUEUE))->shared()->releaseAfter(15)->expireAfter($this->timeout + 60)];
+    }
 
     public function uniqueId(): string
     {
@@ -43,6 +60,7 @@ class ConfigureRunCloudSubdomainSsl implements ShouldBeUnique, ShouldQueue
         CloudflareDnsService $cloudflareDnsService,
         RunCloudSslService $runCloudSslService,
         ApiUsageContext $apiUsageContext,
+        DeploymentQueueGuardService $queueGuard,
     ): void {
         $context = [
             'deployment_id' => $this->deployment->getKey(),
@@ -53,7 +71,9 @@ class ConfigureRunCloudSubdomainSsl implements ShouldBeUnique, ShouldQueue
         Log::shareContext($context);
 
         try {
-            if (app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeIfBlocked($this->deployment)) {
+            if ($queueGuard->freezeIfBlocked($this->deployment, allowCompleted: true)) {
+                $this->failed(new RuntimeException('The deployment is blocked.'));
+
                 return;
             }
 

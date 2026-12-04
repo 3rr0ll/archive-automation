@@ -7,6 +7,7 @@ import {
     fetchDeploymentSubdomainHtaccessStatus,
     previewDeploymentSubdomainHtaccess,
     applyDeploymentSubdomainHtaccess,
+    fetchDeploymentSubdomainApplyStatus,
     retryDeployment,
     switchToArchiveDeployment,
     cancelDeployment,
@@ -36,6 +37,7 @@ export function deploymentLogsPage(deploymentId, initialDeployment = null) {
         hasLoadedSubdomainFolders: false,
         isLoadingSubdomainFolders: false,
         isApplyingHtaccess: false,
+        pendingHtaccessLogId: null,
         isPreviewingHtaccess: false,
         showHtaccessPreview: false,
         htaccessPreviewData: null,
@@ -50,8 +52,15 @@ export function deploymentLogsPage(deploymentId, initialDeployment = null) {
         async init() {
             await this.loadData();
 
+            const pendingApply = this.logs.findLast(log => log.step_name === 'configuring_subdomain_htaccess' && log.status === 'in_progress');
+            if (pendingApply) {
+                this.pendingHtaccessLogId = pendingApply.id;
+                this.isApplyingHtaccess = true;
+            }
+
             // Subdomain SSL can continue after the main deployment completes.
             this.pollInterval = setInterval(async () => {
+                if (this.pendingHtaccessLogId !== null && await this.refreshSubdomainApplyFeedback()) return;
                 if (this.deployment && (this.deployment.status === 'pending' || this.deployment.status === 'processing' || this.hasPendingSubdomainSsl)) {
                     await this.loadData(false);
                 }
@@ -253,23 +262,9 @@ export function deploymentLogsPage(deploymentId, initialDeployment = null) {
             this.htaccessFeedback = null;
             try {
                 const res = await applyDeploymentSubdomainHtaccess(this.deploymentId, this.selectedSubdomainFolders);
-                const data = res.data || {};
-                this.configuredSubdomains = data.configured_subdomains || [...this.selectedSubdomainFolders];
-                this.htaccessFeedback = {
-                    type: 'success',
-                    message: res.message || 'Subdomain routing rules applied successfully.',
-                    added: data.added || [],
-                    updated: data.updated || [],
-                    removed: data.removed || [],
-                    backup_file: data.backup_file || '',
-                    notice: data.notice || null,
-                    runcloud: data.runcloud || null,
-                };
+                this.pendingHtaccessLogId = res.data.log_id;
                 this.showHtaccessPreview = false;
-                if (window.toast) {
-                    window.toast.success(res.message || 'Subdomain routing rules applied.');
-                }
-                // Reload logs to display the new configuring_subdomain_htaccess step
+                window.toast?.success(res.message);
                 await this.loadData(false);
             } catch (error) {
                 console.error('Failed to apply .htaccess rules:', error);
@@ -281,8 +276,35 @@ export function deploymentLogsPage(deploymentId, initialDeployment = null) {
                     window.toast.error(error.message || 'Failed to apply .htaccess rules.');
                 }
             } finally {
-                this.isApplyingHtaccess = false;
+                this.isApplyingHtaccess = this.pendingHtaccessLogId !== null;
             }
+        },
+
+        async refreshSubdomainApplyFeedback() {
+            const logId = this.pendingHtaccessLogId;
+            let operation;
+            try {
+                operation = await fetchDeploymentSubdomainApplyStatus(this.deploymentId, logId);
+            } catch (error) {
+                if (error.status !== 404) return false;
+                operation = { status: 'error', message: 'Subdomain recovery status is unavailable.' };
+            }
+
+            if (this.pendingHtaccessLogId !== logId || operation.status === 'in_progress') return false;
+
+            this.pendingHtaccessLogId = null;
+            this.isApplyingHtaccess = false;
+            if (operation.status === 'success') {
+                this.configuredSubdomains = operation.data.configured_subdomains;
+                this.htaccessFeedback = { ...operation.data, type: 'success', message: operation.message };
+                window.toast?.success(operation.message);
+            } else {
+                this.htaccessFeedback = { type: 'error', message: operation.message };
+                window.toast?.error(operation.message);
+            }
+
+            await this.loadData(false);
+            return true;
         },
 
         async goToSubdomainFoldersPage(page) {

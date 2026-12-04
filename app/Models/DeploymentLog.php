@@ -11,7 +11,13 @@ class DeploymentLog extends Model
         'step_name',
         'status',
         'message',
+        'result',
     ];
+
+    protected function casts(): array
+    {
+        return ['result' => 'array'];
+    }
 
     public function deployment(): BelongsTo
     {

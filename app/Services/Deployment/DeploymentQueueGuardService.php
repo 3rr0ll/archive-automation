@@ -69,9 +69,13 @@ class DeploymentQueueGuardService
      * If the deployment is blocked, mark it as cancelled/frozen so it stops immediately
      * and requires manual redeploy from the logs page.
      */
-    public function freezeIfBlocked(Deployment $deployment): bool
+    public function freezeIfBlocked(Deployment $deployment, bool $allowCompleted = false): bool
     {
         $deployment->refresh();
+
+        if ($allowCompleted && $deployment->status === DeploymentStatus::Completed) {
+            return false;
+        }
 
         if (
             in_array($deployment->status, [DeploymentStatus::Cancelled, DeploymentStatus::Completed, DeploymentStatus::Failed], true)

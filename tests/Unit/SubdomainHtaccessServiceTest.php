@@ -12,7 +12,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 {
     public function test_it_escapes_dynamic_domains_and_all_tlds(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $this->assertSame('example\.com', $service->escapeDomainForRegex('example.com'));
         $this->assertSame('portal\.domain\.co\.uk', $service->escapeDomainForRegex('portal.domain.co.uk'));
@@ -22,7 +22,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_sanitizes_folder_names_and_skips_invalid(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $result = $service->sanitizeFolders([
             'blog',
@@ -40,7 +40,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_builds_expected_routing_rules_block(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $block = $service->buildRoutingBlock('example.com', ['blog', 'shop']);
 
@@ -63,7 +63,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_inserts_rules_immediately_after_first_closing_ifmodule_tag(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $existing = implode("\n", [
             '<IfModule mod_rewrite.c>',
@@ -105,7 +105,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_appends_to_end_of_file_when_no_ifmodule_exists_and_sets_notice(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $existing = "Options -Indexes\nDirectoryIndex index.php";
 
@@ -132,7 +132,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_is_idempotent_and_updates_without_duplicates(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $initial = implode("\n", [
             '<IfModule mod_rewrite.c>',
@@ -153,7 +153,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_unchecking_subfolder_removes_its_block(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $withTwoFolders = implode("\n", [
             '<IfModule mod_rewrite.c>',
@@ -188,7 +188,7 @@ class SubdomainHtaccessServiceTest extends TestCase
 
     public function test_it_preserves_crlf_line_endings(): void
     {
-        $service = new SubdomainHtaccessService(Mockery::mock(SftpFileService::class));
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => Mockery::mock(SftpFileService::class)]);
 
         $crlfContent = "<IfModule mod_rewrite.c>\r\nRewriteEngine On\r\n</IfModule>\r\n";
 
@@ -242,7 +242,7 @@ class SubdomainHtaccessServiceTest extends TestCase
                 0644,
             );
 
-        $service = new SubdomainHtaccessService($sftp);
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => $sftp]);
 
         $result = $service->apply('192.0.2.1', '/home/runcloud/webapps/app/public_html/.htaccess', 'example.com', ['blog', 'shop']);
 
@@ -261,7 +261,7 @@ class SubdomainHtaccessServiceTest extends TestCase
             ->once()
             ->andReturnFalse();
 
-        $service = new SubdomainHtaccessService($sftp);
+        $service = app(SubdomainHtaccessService::class, ['sftpFileService' => $sftp]);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The .htaccess file does not exist on the server');

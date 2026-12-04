@@ -51,6 +51,10 @@ export async function applyDeploymentSubdomainHtaccess(id, folders) {
     return api.post(`/deployments/${id}/subdomain-htaccess/apply`, { folders });
 }
 
+export async function fetchDeploymentSubdomainApplyStatus(id, logId) {
+    return api.get(`/deployments/${id}/subdomain-htaccess/apply/${logId}`);
+}
+
 export async function cancelDeployment(id) {
     const res = await api.post(`/deployments/${id}/cancel`);
     clientCache.invalidate('deployments*');

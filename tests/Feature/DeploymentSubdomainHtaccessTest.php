@@ -9,9 +9,11 @@ use App\Models\User;
 use App\Services\Sftp\SftpFileService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Tests\TestCase;
 
@@ -31,6 +33,26 @@ class DeploymentSubdomainHtaccessTest extends TestCase
             'current_step' => 'queued',
             'runcloud_web_app_name' => 'exampleapp',
         ], $attributes));
+    }
+
+    private function queueRecovery(User $user, Deployment $deployment, array $folders): string
+    {
+        Config::set('queue.default', 'database');
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", ['folders' => $folders]);
+
+        $response->assertAccepted();
+
+        return "/api/deployments/{$deployment->id}/subdomain-htaccess/apply/".$response->json('data.log_id');
+    }
+
+    private function runRecoveryWorker(string $statusUrl): TestResponse
+    {
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'subdomain-recovery', '--once' => true])
+            ->assertSuccessful();
+
+        return $this->getJson($statusUrl)->assertOk();
     }
 
     public function test_it_returns_htaccess_status_and_configured_subdomains(): void
@@ -177,14 +199,22 @@ class DeploymentSubdomainHtaccessTest extends TestCase
 
         $this->app->instance(SftpFileService::class, $sftp);
 
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", [
-                'folders' => ['blog-sub'],
-            ]);
+        $sslJob = new ConfigureRunCloudSubdomainSsl($deployment, 'other.example.com');
+        $lock = Cache::lock($sslJob->middleware()[0]->getLockKey($sslJob));
+        $this->assertTrue($lock->get());
 
-        $response->assertOk()
+        $statusUrl = $this->queueRecovery($user, $deployment, ['blog-sub']);
+        $this->assertDatabaseHas('jobs', ['queue' => 'subdomain-recovery']);
+        $this->runRecoveryWorker($statusUrl)->assertJsonPath('status', 'in_progress');
+        $sftp->shouldNotHaveReceived('writeFile');
+
+        $lock->release();
+        $this->travel(16)->seconds();
+
+        $this->runRecoveryWorker($statusUrl)
             ->assertJson([
                 'success' => true,
+                'status' => 'success',
                 'data' => [
                     'added' => ['blog'],
                     'configured_subdomains' => ['blog'],
@@ -260,12 +290,9 @@ class DeploymentSubdomainHtaccessTest extends TestCase
 
         $this->app->instance(SftpFileService::class, $sftp);
 
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", [
-                'folders' => ['shop'],
-            ]);
+        $statusUrl = $this->queueRecovery($user, $deployment, ['shop']);
 
-        $response->assertOk()
+        $this->runRecoveryWorker($statusUrl)
             ->assertJson([
                 'success' => true,
                 'data' => [
@@ -312,7 +339,6 @@ class DeploymentSubdomainHtaccessTest extends TestCase
         Config::set('services.runcloud.api_key', 'test-key');
         Config::set('services.runcloud.api_secret', 'test-secret');
 
-        Queue::fake([ConfigureRunCloudSubdomainSsl::class]);
         Http::preventStrayRequests();
 
         Http::fake([
@@ -344,18 +370,17 @@ class DeploymentSubdomainHtaccessTest extends TestCase
             },
         ]);
 
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", [
-                'folders' => ['blog-sub'],
-            ]);
+        $statusUrl = $this->queueRecovery($user, $deployment, ['blog-sub']);
+        Http::assertNothingSent();
+        $sftp->shouldNotHaveReceived('writeFile');
 
-        $response->assertOk()
+        $this->runRecoveryWorker($statusUrl)
             ->assertJson([
                 'success' => true,
                 'data' => [
                     'runcloud' => [
                         'added' => [
-                            ['subdomain' => 'blog.example.com', 'name' => 'blog', 'ssl' => 'queued'],
+                            ['subdomain' => 'blog.example.com', 'name' => 'blog', 'id' => 999, 'ssl' => 'queued'],
                         ],
                         'skipped' => [],
                         'failed' => [],
@@ -376,9 +401,7 @@ class DeploymentSubdomainHtaccessTest extends TestCase
             'message' => 'blog.example.com: Cloudflare DNS and SSL configuration queued.',
         ]);
 
-        Queue::assertPushed(ConfigureRunCloudSubdomainSsl::class, fn (ConfigureRunCloudSubdomainSsl $job) => $job->deployment->is($deployment)
-            && $job->subdomain === 'blog.example.com'
-            && $job->domainId === 999);
+        $this->assertSame(ConfigureRunCloudSubdomainSsl::class, Queue::pop('subdomain-recovery')?->resolveName());
     }
 
     public function test_it_queues_ssl_repair_for_an_existing_runcloud_subdomain(): void
@@ -401,7 +424,6 @@ class DeploymentSubdomainHtaccessTest extends TestCase
         Config::set('services.runcloud.base_url', 'https://manage.runcloud.io/api/v3');
         Config::set('services.runcloud.api_key', 'test-key');
         Config::set('services.runcloud.api_secret', 'test-secret');
-        Queue::fake([ConfigureRunCloudSubdomainSsl::class]);
         Http::preventStrayRequests();
         Http::fake([
             'https://manage.runcloud.io/api/v3/servers/10/webapps/77/domains' => Http::response([
@@ -409,15 +431,13 @@ class DeploymentSubdomainHtaccessTest extends TestCase
             ]),
         ]);
 
-        $this->actingAs($user, 'sanctum')
-            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", ['folders' => ['blog-sub']])
-            ->assertOk()
+        $statusUrl = $this->queueRecovery($user, $deployment, ['blog-sub']);
+
+        $this->runRecoveryWorker($statusUrl)
             ->assertJsonPath('data.runcloud.skipped.0.ssl', 'queued')
             ->assertJsonPath('data.runcloud.skipped.0.id', 999);
 
-        Queue::assertPushed(ConfigureRunCloudSubdomainSsl::class, fn (ConfigureRunCloudSubdomainSsl $job) => $job->deployment->is($deployment)
-            && $job->subdomain === 'blog.example.com'
-            && $job->domainId === 999);
+        $this->assertSame(ConfigureRunCloudSubdomainSsl::class, Queue::pop('subdomain-recovery')?->resolveName());
         Http::assertSentCount(1);
         $this->assertDatabaseHas('deployment_logs', [
             'deployment_id' => $deployment->id,
@@ -444,18 +464,15 @@ class DeploymentSubdomainHtaccessTest extends TestCase
 
         $this->app->instance(SftpFileService::class, $sftp);
 
-        Http::fake();
-        Queue::fake([ConfigureRunCloudSubdomainSsl::class]);
+        Http::preventStrayRequests();
+        $statusUrl = $this->queueRecovery($user, $deployment, ['blog-sub']);
 
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson("/api/deployments/{$deployment->id}/subdomain-htaccess/apply", [
-                'folders' => ['blog-sub'],
-            ]);
-
-        $response->assertStatus(422);
+        $this->runRecoveryWorker($statusUrl)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('status', 'error');
 
         // RunCloud HTTP API should never have been contacted
         Http::assertNothingSent();
-        Queue::assertNotPushed(ConfigureRunCloudSubdomainSsl::class);
+        $this->assertDatabaseEmpty('jobs');
     }
 }
