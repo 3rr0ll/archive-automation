@@ -216,7 +216,7 @@
                                             <label for="archive-file-input" class="cursor-pointer flex flex-col items-center">
                                                 <x-lucide-folder-archive class="size-8 text-zinc-400 dark:text-zinc-500 mb-2" />
                                                 <span class="text-xs font-semibold text-zinc-800 dark:text-zinc-200" x-text="form.archiveFile ? form.archiveFile.name : 'Choose a ZIP file'"></span>
-                                                <span class="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1" x-show="!form.archiveFile">Maximum size: 512 MB (.zip)</span>
+                                                <span class="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1" x-show="!form.archiveFile">Maximum size: 3 GB (.zip)</span>
                                                 <span class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1" x-show="form.archiveFile" x-text="`${(form.archiveFile?.size / 1024 / 1024).toFixed(2)} MB`"></span>
                                             </label>
                                             <template x-if="form.archiveFile">
