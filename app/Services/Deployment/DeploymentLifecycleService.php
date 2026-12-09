@@ -175,9 +175,15 @@ class DeploymentLifecycleService
             && Storage::disk('local')->exists($deployment->archive_path)
             && Storage::disk('local')->size($deployment->archive_path) > 0;
 
-        $waitsForArchive = ! $isRedirect && ! $shouldProbe && filled($deployment->archive_url) && ! $hasLocalArchive;
+        $archiveAlreadyReady = $deployment->archive_status === ArchiveStatus::Ready
+            || $deployment->logs()
+                ->whereIn('step_name', ['archive_ready', 'uploading_and_extracting_archive'])
+                ->where('status', 'success')
+                ->exists();
 
-        if (! $isRedirect && ! $shouldProbe && $deployment->archive_source === 'upload' && ! $hasLocalArchive) {
+        $waitsForArchive = ! $isRedirect && ! $shouldProbe && ! $archiveAlreadyReady && filled($deployment->archive_url) && ! $hasLocalArchive;
+
+        if (! $isRedirect && ! $shouldProbe && ! $archiveAlreadyReady && $deployment->archive_source === 'upload' && ! $hasLocalArchive) {
             throw new DomainException('The uploaded ZIP is no longer available. Upload it again before retrying.');
         }
 
@@ -185,7 +191,7 @@ class DeploymentLifecycleService
             ? 'probing_historical_ips'
             : ($isRedirect
                 ? 'queued'
-                : (($deployment->archive_source === 'upload' || $hasLocalArchive) ? 'archive_ready' : 'queued'));
+                : (($deployment->archive_source === 'upload' || $hasLocalArchive || $archiveAlreadyReady) ? 'archive_ready' : 'queued'));
 
         DB::transaction(function () use ($deployment, $waitsForArchive, $readyStep, $hasLocalArchive, $isRedirect, $shouldProbe): void {
             $deployment->update([

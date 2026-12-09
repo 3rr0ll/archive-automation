@@ -13,7 +13,7 @@ import { getServers } from '../services/server-service.js';
 export function dashboardOverview(
     initialDeployments = [],
     initialServers = [],
-    maxArchiveUploadBytes = 512 * 1024 * 1024,
+    maxArchiveUploadBytes = 3 * 1024 * 1024 * 1024,
     archiveChunkBytes = 1024 * 1024,
     initialTotal = 0,
     initialQueue = [],
@@ -540,7 +540,7 @@ export function dashboardOverview(
                 if (file.size > this.maxArchiveUploadBytes) {
                     this.form.archiveFile = null;
                     event.target.value = '';
-                    this.errors = { archive: ['The ZIP archive must not exceed 512 MB.'] };
+                    this.errors = { archive: ['The ZIP archive must not exceed 3 GB.'] };
                     return;
                 }
                 this.errors = { ...this.errors, archive: undefined };
@@ -577,7 +577,7 @@ export function dashboardOverview(
             }
 
             if (this.form.archiveFile?.size > this.maxArchiveUploadBytes) {
-                this.errors = { archive: ['The ZIP archive must not exceed 512 MB.'] };
+                this.errors = { archive: ['The ZIP archive must not exceed 3 GB.'] };
                 this.isSubmitting = false;
                 return;
             }
