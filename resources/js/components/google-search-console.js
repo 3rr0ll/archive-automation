@@ -4,6 +4,8 @@ import {
     deleteGoogleAccount,
     fetchGoogleAccounts,
     registerGoogleDomain,
+    syncGoogleAccount,
+    syncGoogleAccounts,
     testGoogleAccount,
     updateGoogleAccount,
 } from '../services/google-search-console-service.js';
@@ -21,6 +23,8 @@ export function googleSearchConsolePage(initialAccounts = [], initialLegacyFallb
         legacyFallbackConfigured: Boolean(initialLegacyFallback),
         isLoading: false,
         isSaving: false,
+        isSyncing: false,
+        syncingId: null,
         testingId: null,
         activatingId: null,
         searchQuery: '',
@@ -69,6 +73,46 @@ export function googleSearchConsolePage(initialAccounts = [], initialLegacyFallb
             return isNaN(date.getTime())
                 ? 'Just now'
                 : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        },
+
+        formatPropertyUsage(account) {
+            if (account?.property_count === null || account?.property_count === undefined) {
+                return 'Not synced';
+            }
+            const limit = Number(account.property_limit || 1000);
+            return `${account.property_count}/${limit}`;
+        },
+
+        propertyUsageClass(account) {
+            if (account?.property_count === null || account?.property_count === undefined) {
+                return 'text-zinc-400 dark:text-zinc-500';
+            }
+            const count = Number(account.property_count);
+            const limit = Number(account.property_limit || 1000);
+            if (count >= limit) {
+                return 'text-red-600 dark:text-red-400 font-semibold';
+            }
+            if (count >= limit * 0.9) {
+                return 'text-amber-600 dark:text-amber-400 font-medium';
+            }
+            return 'text-zinc-700 dark:text-zinc-300 font-medium';
+        },
+
+        propertyUsageTitle(account) {
+            if (account?.property_count === null || account?.property_count === undefined) {
+                return 'Click Sync Counts to fetch the real property count from Google Search Console';
+            }
+            const parts = [`${account.property_count} total properties`];
+            if (account.domain_count !== null && account.domain_count !== undefined) {
+                parts.push(`${account.domain_count} sc-domain`);
+            }
+            if (account.properties_synced_at) {
+                const synced = new Date(account.properties_synced_at);
+                if (!isNaN(synced.getTime())) {
+                    parts.push(`Synced ${synced.toLocaleString()}`);
+                }
+            }
+            return parts.join(' · ');
         },
 
         async handleOAuthResult(data) {
@@ -252,6 +296,43 @@ export function googleSearchConsolePage(initialAccounts = [], initialLegacyFallb
                 window.toast?.error(error.message || 'Google Search Console connection failed.');
             } finally {
                 this.testingId = null;
+            }
+        },
+
+        async syncAllAccounts() {
+            if (this.isSyncing || this.accounts.length === 0) return;
+            this.isSyncing = true;
+            try {
+                const response = await syncGoogleAccounts();
+                if (Array.isArray(response.data)) {
+                    this.accounts = response.data;
+                }
+                if (response.failed_count > 0) {
+                    window.toast?.warning?.(response.message) ?? window.toast?.success(response.message);
+                } else {
+                    window.toast?.success(response.message || 'Property counts synced.');
+                }
+                window.dispatchEvent(new CustomEvent('gsc-property-status-updated'));
+            } catch (error) {
+                window.toast?.error(error.message || 'Unable to sync property counts from Google Search Console.');
+            } finally {
+                this.isSyncing = false;
+            }
+        },
+
+        async syncAccount(account) {
+            this.syncingId = account.id;
+            try {
+                const response = await syncGoogleAccount(account.id);
+                if (response.data) {
+                    this.accounts = this.accounts.map((item) => (item.id === account.id ? response.data : item));
+                }
+                window.toast?.success(response.message || 'Property count synced.');
+                window.dispatchEvent(new CustomEvent('gsc-property-status-updated'));
+            } catch (error) {
+                window.toast?.error(error.message || 'Unable to sync property count.');
+            } finally {
+                this.syncingId = null;
             }
         },
 

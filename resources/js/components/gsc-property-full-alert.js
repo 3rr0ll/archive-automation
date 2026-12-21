@@ -8,6 +8,7 @@ export function gscPropertyFullAlert(initialStatus = null) {
         dismissedKey: null,
         pollTimer: null,
         onResize: null,
+        onStatusUpdated: null,
 
         init() {
             this.$nextTick(() => this.syncHeight());
@@ -16,6 +17,9 @@ export function gscPropertyFullAlert(initialStatus = null) {
 
             this.onResize = () => this.syncHeight();
             window.addEventListener('resize', this.onResize);
+
+            this.onStatusUpdated = () => this.fetchStatus();
+            window.addEventListener('gsc-property-status-updated', this.onStatusUpdated);
 
             if (!this.status?.checked_at) {
                 this.fetchStatus();
@@ -30,6 +34,9 @@ export function gscPropertyFullAlert(initialStatus = null) {
             }
             if (this.onResize) {
                 window.removeEventListener('resize', this.onResize);
+            }
+            if (this.onStatusUpdated) {
+                window.removeEventListener('gsc-property-status-updated', this.onStatusUpdated);
             }
             this.syncHeight();
         },

@@ -38,6 +38,7 @@
                         <th class="px-4 py-2">Client Email</th>
                         <th class="hidden md:table-cell px-4 py-2">Owner</th>
                         <th class="px-4 py-2">Status</th>
+                        <th class="px-4 py-2">Properties</th>
                         <th class="hidden sm:table-cell px-4 py-2">Added</th>
                         <th class="px-4 py-2 text-right rounded-tr-lg">Actions</th>
                     </tr>
@@ -76,6 +77,18 @@
                                 </span>
                             </td>
 
+                            <!-- Properties Count -->
+                            <td class="px-4 py-2.5 align-middle whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1.5 font-mono text-[11px]"
+                                      :class="propertyUsageClass(account)"
+                                      :title="propertyUsageTitle(account)">
+                                    <x-lucide-refresh-cw x-show="syncingId === account.id || isSyncing"
+                                                         style="display: none;"
+                                                         class="size-3 animate-spin text-zinc-400 dark:text-zinc-500" />
+                                    <span x-text="formatPropertyUsage(account)"></span>
+                                </span>
+                            </td>
+
                             <!-- Added -->
                             <td class="hidden sm:table-cell px-4 py-2.5 align-middle whitespace-nowrap text-zinc-500 dark:text-zinc-400"
                                 x-text="formatDate(account.created_at)"></td>
@@ -97,6 +110,15 @@
                                          class="absolute right-0 z-50 w-44 rounded-md bg-white dark:bg-[#18181b] py-1 border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs text-left focus:outline-none"
                                          :class="filteredAccounts.length > 1 && index === filteredAccounts.length - 1 ? 'bottom-full mb-1 origin-bottom-right' : 'top-full mt-1 origin-top-right'"
                                          role="menu">
+                                        <button type="button"
+                                                @click="syncAccount(account); open = false;"
+                                                :disabled="syncingId === account.id || isSyncing"
+                                                class="flex items-center gap-2 w-full text-left px-3.5 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                                                role="menuitem">
+                                            <x-lucide-refresh-cw class="size-3.5 text-zinc-400 dark:text-zinc-500" ::class="syncingId === account.id ? 'animate-spin' : ''" />
+                                            <span x-text="syncingId === account.id ? 'Syncing...' : 'Sync Count'"></span>
+                                        </button>
+
                                         <button type="button"
                                                 @click="testAccount(account); open = false;"
                                                 :disabled="testingId === account.id"

@@ -115,6 +115,75 @@ class GoogleSearchConsoleAccountController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    public function sync(GoogleSearchConsoleAccount $account): JsonResponse
+    {
+        try {
+            $account = $this->searchConsole->syncAccountPropertyCount($account);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to sync property count from Google Search Console.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "Synced {$account->property_count}/".($account->property_limit ?? 1000)." properties for {$account->client_email}.",
+            'data' => $this->resource($account),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function syncAll(): JsonResponse
+    {
+        $accounts = $this->accounts->all();
+        $syncedCount = 0;
+        $errors = [];
+        $updated = [];
+
+        foreach ($accounts as $account) {
+            try {
+                $syncedAccount = $this->searchConsole->syncAccountPropertyCount($account);
+                $updated[] = $this->resource($syncedAccount);
+                $syncedCount++;
+            } catch (Throwable $exception) {
+                report($exception);
+                $updated[] = $this->resource($account);
+                $errors[] = [
+                    'account_id' => $account->id,
+                    'client_email' => $account->client_email,
+                    'message' => 'Unable to retrieve property count from Google Search Console.',
+                ];
+            }
+        }
+
+        if ($accounts->isNotEmpty() && $syncedCount === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to sync property counts from Google Search Console.',
+                'data' => $updated,
+                'synced_count' => 0,
+                'failed_count' => count($errors),
+                'errors' => $errors,
+            ], 502)->header('Cache-Control', 'no-store');
+        }
+
+        $failedCount = count($errors);
+        $message = $failedCount > 0
+            ? "Synced {$syncedCount} account(s); {$failedCount} account(s) failed."
+            : "Synced property counts for {$syncedCount} account(s).";
+
+        return response()->json([
+            'success' => true,
+            'message' => $message,
+            'data' => $updated,
+            'synced_count' => $syncedCount,
+            'failed_count' => $failedCount,
+            'errors' => $errors,
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function test(GoogleSearchConsoleAccount $account): JsonResponse
     {
         try {
@@ -171,6 +240,10 @@ class GoogleSearchConsoleAccountController extends Controller
             'client_email' => $account->client_email,
             'owner_email' => $account->owner_email,
             'is_active' => $account->is_active,
+            'property_count' => $account->property_count,
+            'domain_count' => $account->domain_count,
+            'property_limit' => $account->property_limit ?? 1000,
+            'properties_synced_at' => $account->properties_synced_at?->toISOString(),
             'type' => $account->credentials['type'] ?? 'service_account',
             'created_at' => $account->created_at?->toISOString(),
             'updated_at' => $account->updated_at?->toISOString(),

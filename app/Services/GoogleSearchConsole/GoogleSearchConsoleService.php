@@ -569,6 +569,17 @@ class GoogleSearchConsoleService
     }
 
     /**
+     * Query Google Search Console for the account's real property count, persist it, and update the limit cache.
+     */
+    public function syncAccountPropertyCount(GoogleSearchConsoleAccount $account): GoogleSearchConsoleAccount
+    {
+        $counts = $this->countProperties($account);
+        $this->persistPropertyLimitStatus($account, $counts);
+
+        return $account->refresh();
+    }
+
+    /**
      * Return the last cached property limit status for the active GSC account without hitting the API.
      *
      * @return array<string, mixed>
@@ -617,6 +628,24 @@ class GoogleSearchConsoleService
             return $this->emptyPropertyLimitStatus($account);
         }
 
+        return $this->persistPropertyLimitStatus($account, $counts);
+    }
+
+    /**
+     * @param  array{domain_count: int, property_count: int, property_limit: int}  $counts
+     * @return array<string, mixed>
+     */
+    private function persistPropertyLimitStatus(GoogleSearchConsoleAccount $account, array $counts): array
+    {
+        $syncedAt = now();
+
+        $account->forceFill([
+            'property_count' => $counts['property_count'],
+            'domain_count' => $counts['domain_count'],
+            'property_limit' => $counts['property_limit'],
+            'properties_synced_at' => $syncedAt,
+        ])->save();
+
         $status = [
             'is_full' => $counts['property_count'] >= $counts['property_limit'],
             'account_id' => $account->id,
@@ -625,12 +654,12 @@ class GoogleSearchConsoleService
             'property_count' => $counts['property_count'],
             'domain_count' => $counts['domain_count'],
             'property_limit' => $counts['property_limit'],
-            'checked_at' => now()->toIso8601String(),
+            'checked_at' => $syncedAt->toIso8601String(),
         ];
 
-        Cache::forever($cacheKey, $status);
+        Cache::forever($this->propertyLimitCacheKey($account->id), $status);
 
-        if ($status['is_full']) {
+        if ($account->is_active && $status['is_full']) {
             $accountLabel = (string) ($account->client_email ?? $account->name ?? 'Active GSC Account');
             app(\App\Services\Deployment\DeploymentQueueGuardService::class)->freezeAffectedDeployments(
                 "Queue frozen: Google Search Console account ({$accountLabel}) is full ({$counts['property_count']}/{$counts['property_limit']} properties). Switch or free up an account and manually redeploy from the logs page.",

@@ -173,12 +173,86 @@ class GoogleSearchConsoleAccountTest extends TestCase
         $this->getJson('/api/admin/google-search-console/domains/count')->assertUnauthorized();
     }
 
+    public function test_admin_can_sync_a_single_account_property_count_and_refresh_limit_alert(): void
+    {
+        $active = $this->createAccount('Active', 'active@example.iam.gserviceaccount.com', true);
+        \Illuminate\Support\Facades\Cache::forever("gsc_property_limit_status:{$active->id}", [
+            'is_full' => true,
+            'account_id' => $active->id,
+            'property_count' => 1000,
+            'property_limit' => 1000,
+        ]);
+
+        $this->mockGoogleClientBuilder()
+            ->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($active))
+            ->andReturn($this->googleClientWithSitesResponse([
+                'siteEntry' => [
+                    ['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner'],
+                    ['siteUrl' => 'https://example.org/', 'permissionLevel' => 'siteOwner'],
+                ],
+            ]));
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/admin/google-search-console/accounts/{$active->id}/sync")
+            ->assertOk()
+            ->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.property_count', 2)
+            ->assertJsonPath('data.domain_count', 1)
+            ->assertJsonPath('data.property_limit', 1000);
+
+        $active->refresh();
+        $this->assertSame(2, $active->property_count);
+        $this->assertSame(1, $active->domain_count);
+        $this->assertSame(1000, $active->property_limit);
+        $this->assertNotNull($active->properties_synced_at);
+
+        $this->getJson('/api/google-search-console/property-alert')
+            ->assertOk()
+            ->assertJsonPath('is_full', false)
+            ->assertJsonPath('property_count', 2);
+    }
+
+    public function test_admin_can_sync_all_accounts_and_tolerates_individual_failures(): void
+    {
+        $first = $this->createAccount('First', 'first@example.iam.gserviceaccount.com', true);
+        $second = $this->createAccount('Second', 'second@example.iam.gserviceaccount.com', false);
+
+        $service = $this->mockGoogleClientBuilder();
+        $service->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($first))
+            ->andReturn($this->googleClientWithSitesResponse([
+                'siteEntry' => [
+                    ['siteUrl' => 'sc-domain:one.com', 'permissionLevel' => 'siteOwner'],
+                ],
+            ]));
+        $service->shouldReceive('buildClientFromAccount')->once()
+            ->withArgs(fn (GoogleSearchConsoleAccount $account): bool => $account->is($second))
+            ->andReturn($this->googleClientWithSitesResponse([
+                'error' => ['code' => 403, 'message' => 'Permission denied'],
+            ], 403));
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/admin/google-search-console/accounts/sync')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('synced_count', 1)
+            ->assertJsonPath('failed_count', 1);
+
+        $this->assertSame(1, $first->fresh()->property_count);
+        $this->assertNull($second->fresh()->property_count);
+    }
+
     public function test_regular_users_cannot_manage_google_accounts_or_domains(): void
     {
         $user = User::factory()->create(['role' => 'user']);
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/google-search-console/accounts')
+            ->assertForbidden();
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/admin/google-search-console/accounts/sync')
             ->assertForbidden();
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/admin/google-search-console/accounts', [])
