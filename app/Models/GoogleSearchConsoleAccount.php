@@ -13,6 +13,10 @@ class GoogleSearchConsoleAccount extends Model
         'credentials',
         'owner_email',
         'is_active',
+        'property_count',
+        'domain_count',
+        'property_limit',
+        'properties_synced_at',
         'user_id',
     ];
 
@@ -23,6 +27,10 @@ class GoogleSearchConsoleAccount extends Model
         return [
             'credentials' => 'encrypted:array',
             'is_active' => 'boolean',
+            'property_count' => 'integer',
+            'domain_count' => 'integer',
+            'property_limit' => 'integer',
+            'properties_synced_at' => 'datetime',
         ];
     }
 

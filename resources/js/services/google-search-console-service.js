@@ -22,6 +22,14 @@ export function testGoogleAccount(id) {
     return api.post(`${BASE_URL}/accounts/${id}/test`);
 }
 
+export function syncGoogleAccounts() {
+    return api.post(`${BASE_URL}/accounts/sync`);
+}
+
+export function syncGoogleAccount(id) {
+    return api.post(`${BASE_URL}/accounts/${id}/sync`);
+}
+
 export function deleteGoogleAccount(id) {
     return api.delete(`${BASE_URL}/accounts/${id}`);
 }
