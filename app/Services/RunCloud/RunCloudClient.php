@@ -104,10 +104,12 @@ class RunCloudClient
         $statusCode = $response->status();
         $errorBody = $response->json();
         $message = $errorBody['message'] ?? $errorBody['error'] ?? $response->body();
+        $errors = $errorBody['errors'] ?? null;
 
         Log::error("{$context}: HTTP {$statusCode}", [
             'status' => $statusCode,
             'message' => $message,
+            'errors' => $errors,
         ]);
 
         throw new Exception("RunCloud API error ({$statusCode}): {$message}");

@@ -30,14 +30,26 @@
                 </span>
             </div>
         </div>
-        <button
-            type="button"
-            @click="dismiss()"
-            class="text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 p-0.5 rounded transition-colors cursor-pointer shrink-0"
-            aria-label="Dismiss GSC property limit alert"
-        >
-            <x-lucide-x class="size-3.5" />
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button
+                type="button"
+                @click="recheck()"
+                :disabled="isChecking"
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+                title="Recheck live GSC property count"
+            >
+                <x-lucide-refresh-cw class="size-3" x-bind:class="isChecking ? 'animate-spin' : ''" />
+                <span x-text="isChecking ? 'Checking...' : 'Recheck'"></span>
+            </button>
+            <button
+                type="button"
+                @click="dismiss()"
+                class="text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                aria-label="Dismiss GSC property limit alert"
+            >
+                <x-lucide-x class="size-3.5" />
+            </button>
+        </div>
     </div>
 </div>
 @endif

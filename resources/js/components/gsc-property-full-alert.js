@@ -6,6 +6,7 @@ export function gscPropertyFullAlert(initialStatus = null) {
     return {
         status: initialStatus && typeof initialStatus === 'object' ? initialStatus : { is_full: false },
         dismissedKey: null,
+        isChecking: false,
         pollTimer: null,
         onResize: null,
         onStatusUpdated: null,
@@ -58,6 +59,29 @@ export function gscPropertyFullAlert(initialStatus = null) {
                 }
             } catch (e) {
                 // Silent fail on network hiccup
+            }
+        },
+
+        async recheck() {
+            if (this.isChecking) {
+                return;
+            }
+            this.isChecking = true;
+            try {
+                const data = await api.post('/google-search-console/property-alert/refresh');
+                if (data && typeof data === 'object') {
+                    this.status = data;
+                    if (!data.is_full) {
+                        this.dismissedKey = null;
+                        window.toast?.success('GSC property count refreshed — account has available space.');
+                    } else {
+                        window.toast?.warning(`GSC account is still full (${data.property_count}/${data.property_limit}).`);
+                    }
+                }
+            } catch (e) {
+                window.toast?.error('Failed to refresh GSC property count.');
+            } finally {
+                this.isChecking = false;
             }
         },
 
