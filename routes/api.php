@@ -55,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/servers/health-alerts', [ProbeController::class, 'serverHealthAlerts']);
     Route::post('/servers/health-alerts/check', [ProbeController::class, 'runServerHealthCheck']);
     Route::get('/google-search-console/property-alert', [GoogleSearchConsoleAccountController::class, 'propertyLimitAlert']);
+    Route::post('/google-search-console/property-alert/refresh', [GoogleSearchConsoleAccountController::class, 'refreshPropertyLimitAlert']);
 
     // Deployments API (Authenticated Users)
     Route::post('/deployment-uploads/chunks', [ChunkedArchiveUploadController::class, 'store']);

@@ -496,6 +496,11 @@ class RunCloudWebAppService
      */
     public function customWebAppPayload(string $webAppName, string $domain, int $systemUserId): array
     {
+        $externalApiId = (int) ($this->client->getEnvValue(
+            'RUNCLOUD_CLOUDFLARE_EXTERNAL_API_ID',
+            Config::get('services.runcloud.cloudflare_external_api_id', 42310)
+        ) ?: 42310);
+
         return [
             'name' => $webAppName,
             'domainName' => $domain,
@@ -506,6 +511,8 @@ class RunCloudWebAppService
             'phpVersion' => $this->defaultPhpVersion(),
             'stack' => 'hybrid',
             'stackMode' => 'production',
+            'allowDnsIntegration' => false,
+            'cfApiKeyId' => $externalApiId,
             'clickjackingProtection' => true,
             'xssProtection' => true,
             'mimeSniffingProtection' => true,
